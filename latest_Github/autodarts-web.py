@@ -6874,8 +6874,6 @@ def api_autodarts_restart():
 
 @app.route("/api/autodarts/reinstall", methods=["POST"])
 def api_autodarts_reinstall_start():
-    if not bool(session.get("admin_unlocked", False)):
-        return jsonify({"ok": False, "message": t("admin.locked", "Nicht freigeschaltet.")}), 403
     data = request.get_json(silent=True) or {}
     mode = str(data.get("mode") or "repair").strip().lower()
     if mode not in ("repair", "purge"):

@@ -489,11 +489,9 @@ Provided "as is", without warranty.
             <span data-key="account.autodarts_autostart_btn">Autostart</span>
             <span id="adAutostartState" style="font-weight:700; margin-left:4px;">{% if autodarts_autostart_enabled %}ON{% else %}OFF{% endif %}</span>
           </button>
-          {% if admin_unlocked %}
           <button type="button" class="btn" style="margin-left:auto;" onclick="openReinstallModal()">
             <span data-key="account.reinstall_btn">Neuinstallation</span>
           </button>
-          {% endif %}
         </div>
       </div>
     </div>
@@ -1717,11 +1715,15 @@ function pollReinstallStatus() {
       if (statusEl) {
         if (d.success) {
           statusEl.style.color = '#6be26b';
-          statusEl.innerHTML = '<span data-key="reinstall.done_ok">Neuinstallation abgeschlossen. Seite wird neu geladen …</span>';
+          statusEl.textContent = (typeof t === 'function')
+            ? t('reinstall.done_ok', 'Neuinstallation abgeschlossen. Seite wird neu geladen …')
+            : 'Neuinstallation abgeschlossen. Seite wird neu geladen …';
           setTimeout(function() { location.reload(); }, 4000);
         } else {
           statusEl.style.color = '#ff6b6b';
-          statusEl.innerHTML = '<span data-key="reinstall.done_fail">Neuinstallation fehlgeschlagen. Bitte Log prüfen.</span>';
+          statusEl.textContent = (typeof t === 'function')
+            ? t('reinstall.done_fail', 'Neuinstallation fehlgeschlagen. Bitte Log prüfen.')
+            : 'Neuinstallation fehlgeschlagen. Bitte Log prüfen.';
         }
       }
     })
