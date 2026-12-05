@@ -292,6 +292,48 @@ Provided "as is", without warranty.
       </div>
     </div>
 
+    <!-- Autodarts Neuinstallation Modal -->
+    <div id="reinstallModal" style="display:none;position:fixed;inset:0;z-index:9000;background:rgba(0,0,0,0.85);align-items:center;justify-content:center;" onclick="if(event.target===this && !reinstallRunning)this.style.display='none';">
+      <div style="position:relative;background:#1a1a1a;border:1px solid #444;border-radius:12px;padding:28px 24px 20px;max-width:560px;width:92vw;" onclick="event.stopPropagation()">
+        <button type="button" id="reinstallCloseBtn" onclick="if(!reinstallRunning)document.getElementById('reinstallModal').style.display='none';"
+          style="position:absolute;top:10px;right:14px;background:none;border:none;color:#aaa;font-size:1.3rem;cursor:pointer;">&times;</button>
+        <h3 style="margin:0 0 6px;color:#eee;" data-key="reinstall.modal_title">Autodarts neu installieren</h3>
+        <p style="margin:0 0 16px;color:#888;font-size:0.88rem;" data-key="reinstall.modal_hint">
+          Installiert Autodarts v2 neu und richtet Autostart, TUI-Dienst und Terminal wieder ein.
+          Bitte Modus wählen:
+        </p>
+
+        <div id="reinstallChoice">
+          <div style="border:1px solid #3a3a3a;border-radius:8px;padding:14px;margin-bottom:12px;">
+            <div style="font-weight:700;color:#eee;margin-bottom:4px;" data-key="reinstall.repair_title">Reparieren</div>
+            <div style="color:#999;font-size:0.84rem;margin-bottom:10px;" data-key="reinstall.repair_desc">
+              Software wird entfernt und neu installiert. <strong>Einstellungen und Kalibrierungen bleiben erhalten.</strong>
+            </div>
+            <button type="button" class="btn btn-small btn-primary" onclick="startReinstall('repair')" data-key="reinstall.repair_btn">Reparieren starten</button>
+          </div>
+
+          <div style="border:1px solid #5a2a2a;border-radius:8px;padding:14px;">
+            <div style="font-weight:700;color:#ff8a8a;margin-bottom:4px;" data-key="reinstall.purge_title">Komplett neu (alles löschen)</div>
+            <div style="color:#999;font-size:0.84rem;margin-bottom:10px;" data-key="reinstall.purge_desc">
+              Software, <strong>Einstellungen und Kalibrierungen werden gelöscht</strong> und alles frisch neu installiert.
+            </div>
+            <button type="button" class="btn btn-small btn-danger" onclick="startReinstall('purge')" data-key="reinstall.purge_btn">Komplett neu installieren</button>
+          </div>
+        </div>
+
+        <div id="reinstallProgress" style="display:none;">
+          <p id="reinstallStatusMsg" style="color:#eee;font-size:0.9rem;margin:0 0 10px;">
+            <span data-key="reinstall.running">Neuinstallation läuft … bitte nicht schließen.</span>
+          </p>
+          <pre id="reinstallLog" style="background:#0d0d0d;border:1px solid #333;border-radius:6px;padding:10px;color:#9fe29f;font-size:0.76rem;max-height:260px;overflow:auto;white-space:pre-wrap;margin:0;"></pre>
+        </div>
+
+        <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px;">
+          <button type="button" id="reinstallCancelBtn" class="btn btn-small" onclick="document.getElementById('reinstallModal').style.display='none';" data-key="generic.cancel">Abbrechen</button>
+        </div>
+      </div>
+    </div>
+
     <!-- LED GPIO Modal -->
     <div id="ledGpioModal" style="display:none;position:fixed;inset:0;z-index:9000;background:rgba(0,0,0,0.85);align-items:center;justify-content:center;" onclick="this.style.display='none';">
       <div style="position:relative;max-width:90vw;max-height:90vh;" onclick="event.stopPropagation()">
@@ -447,6 +489,11 @@ Provided "as is", without warranty.
             <span data-key="account.autodarts_autostart_btn">Autostart</span>
             <span id="adAutostartState" style="font-weight:700; margin-left:4px;">{% if autodarts_autostart_enabled %}ON{% else %}OFF{% endif %}</span>
           </button>
+          {% if admin_unlocked %}
+          <button type="button" class="btn" style="margin-left:auto;" onclick="openReinstallModal()">
+            <span data-key="account.reinstall_btn">Neuinstallation</span>
+          </button>
+          {% endif %}
         </div>
       </div>
     </div>
@@ -1289,6 +1336,8 @@ cp /var/log/pi_monitor_test_README.txt ~/
       api_autodarts_update_status: "{{ url_for('api_autodarts_update_status') }}",
       api_autodarts_autoupdate: "{{ url_for('api_autodarts_autoupdate_toggle') }}",
       api_autodarts_restart: "{{ url_for('api_autodarts_restart') }}",
+      api_autodarts_reinstall: "{{ url_for('api_autodarts_reinstall_start') }}",
+      api_autodarts_reinstall_status: "{{ url_for('api_autodarts_reinstall_status') }}",
       api_autodarts_autostart: "{{ url_for('api_autodarts_autostart_toggle') }}",
       api_webpanel_channel: "{{ url_for('api_webpanel_channel') }}",
       api_calibration_mtime: "{{ url_for('camera.api_calibration_mtime') }}",
@@ -1577,6 +1626,108 @@ function restartAutodarts(btn) {
 function closeAdUpdateModal() {
   const modal = document.getElementById('adUpdateModal');
   if (modal) modal.style.display = 'none';
+}
+
+// --- Autodarts Neuinstallation ---
+var reinstallRunning = false;
+var reinstallPollTimer = null;
+
+function openReinstallModal() {
+  reinstallRunning = false;
+  var choice = document.getElementById('reinstallChoice');
+  var progress = document.getElementById('reinstallProgress');
+  var cancelBtn = document.getElementById('reinstallCancelBtn');
+  var closeBtn = document.getElementById('reinstallCloseBtn');
+  if (choice) choice.style.display = '';
+  if (progress) progress.style.display = 'none';
+  if (cancelBtn) { cancelBtn.disabled = false; cancelBtn.style.display = ''; }
+  if (closeBtn) closeBtn.style.display = '';
+  var logEl = document.getElementById('reinstallLog');
+  if (logEl) logEl.textContent = '';
+  document.getElementById('reinstallModal').style.display = 'flex';
+}
+
+function startReinstall(mode) {
+  var msg;
+  if (mode === 'purge') {
+    msg = (typeof t === 'function')
+      ? t('reinstall.confirm_purge', 'ACHTUNG: Alle Einstellungen UND Kalibrierungen werden gelöscht und Autodarts komplett neu installiert. Fortfahren?')
+      : 'ACHTUNG: Alle Einstellungen UND Kalibrierungen werden gelöscht und Autodarts komplett neu installiert. Fortfahren?';
+  } else {
+    msg = (typeof t === 'function')
+      ? t('reinstall.confirm_repair', 'Autodarts wird entfernt und neu installiert. Einstellungen und Kalibrierungen bleiben erhalten. Fortfahren?')
+      : 'Autodarts wird entfernt und neu installiert. Einstellungen und Kalibrierungen bleiben erhalten. Fortfahren?';
+  }
+  if (!confirm(msg)) return;
+
+  reinstallRunning = true;
+  var choice = document.getElementById('reinstallChoice');
+  var progress = document.getElementById('reinstallProgress');
+  var cancelBtn = document.getElementById('reinstallCancelBtn');
+  var closeBtn = document.getElementById('reinstallCloseBtn');
+  if (choice) choice.style.display = 'none';
+  if (progress) progress.style.display = '';
+  if (cancelBtn) cancelBtn.disabled = true;
+  if (closeBtn) closeBtn.style.display = 'none';
+
+  fetch(window.app_urls.api_autodarts_reinstall, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    cache: 'no-store',
+    body: JSON.stringify({ mode: mode })
+  })
+    .then(function(r) { return r.json(); })
+    .then(function(d) {
+      if (!d.ok) {
+        reinstallRunning = false;
+        alert('Fehler: ' + (d.message || 'unbekannt'));
+        openReinstallModal();
+        return;
+      }
+      pollReinstallStatus();
+    })
+    .catch(function(e) {
+      reinstallRunning = false;
+      alert('Fehler: ' + e);
+      openReinstallModal();
+    });
+}
+
+function pollReinstallStatus() {
+  if (reinstallPollTimer) clearTimeout(reinstallPollTimer);
+  fetch(window.app_urls.api_autodarts_reinstall_status, { cache: 'no-store' })
+    .then(function(r) { return r.json(); })
+    .then(function(d) {
+      var logEl = document.getElementById('reinstallLog');
+      if (logEl && d.log_tail != null) {
+        logEl.textContent = d.log_tail;
+        logEl.scrollTop = logEl.scrollHeight;
+      }
+      if (d.running) {
+        reinstallPollTimer = setTimeout(pollReinstallStatus, 3000);
+        return;
+      }
+      // fertig
+      reinstallRunning = false;
+      var statusEl = document.getElementById('reinstallStatusMsg');
+      var cancelBtn = document.getElementById('reinstallCancelBtn');
+      var closeBtn = document.getElementById('reinstallCloseBtn');
+      if (cancelBtn) { cancelBtn.disabled = false; }
+      if (closeBtn) closeBtn.style.display = '';
+      if (statusEl) {
+        if (d.success) {
+          statusEl.style.color = '#6be26b';
+          statusEl.innerHTML = '<span data-key="reinstall.done_ok">Neuinstallation abgeschlossen. Seite wird neu geladen …</span>';
+          setTimeout(function() { location.reload(); }, 4000);
+        } else {
+          statusEl.style.color = '#ff6b6b';
+          statusEl.innerHTML = '<span data-key="reinstall.done_fail">Neuinstallation fehlgeschlagen. Bitte Log prüfen.</span>';
+        }
+      }
+    })
+    .catch(function() {
+      reinstallPollTimer = setTimeout(pollReinstallStatus, 4000);
+    });
 }
 
 // --- Hostname ---

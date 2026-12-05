@@ -130,6 +130,12 @@ EXTENSIONS_V2_INSTALL_LOG = "/var/log/autodarts_extensions_v2_install.log"
 EXTENSIONS_V2_INSTALL_STATE = "/var/lib/autodarts/extensions-v2-install-state.json"
 CALLER_AUTH_RESET_SCRIPT = "/usr/local/bin/autodarts-caller-auth-reset.sh"
 CALLER_AUTH_RESET_STATE = "/var/lib/autodarts/caller-auth-reset-last.json"
+
+AUTODARTS_REINSTALL_SCRIPT = "/usr/local/lib/autodarts/autodarts-reinstall.sh"
+AUTODARTS_REINSTALL_LOG    = "/var/log/autodarts_reinstall.log"
+AUTODARTS_REINSTALL_STATE  = "/var/lib/autodarts/autodarts-reinstall-state.json"
+AUTODARTS_REINSTALL_LOCK   = "/var/lib/autodarts/autodarts-reinstall.lock"
+AUTODARTS_REINSTALL_RESULT = "/var/lib/autodarts/autodarts-reinstall.rc"
 CALLER_V2_BINARY = "/var/lib/autodarts/extensions/darts-caller/darts-caller"
 WLED_V2_BINARY = "/var/lib/autodarts/extensions/darts-wled/darts-wled"
 

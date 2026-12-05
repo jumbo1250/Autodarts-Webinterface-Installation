@@ -784,6 +784,157 @@ def start_os_update_background() -> tuple[bool, str]:
         return False, state["error"]
 
 
+# ---------------- Autodarts Neuinstallation (reinstall / repair / purge) ----------------
+
+def load_reinstall_state() -> dict:
+    try:
+        with open(AUTODARTS_REINSTALL_STATE, "r", encoding="utf-8") as f:
+            return json.load(f) or {}
+    except Exception:
+        return {}
+
+
+def save_reinstall_state(state: dict):
+    try:
+        os.makedirs(os.path.dirname(AUTODARTS_REINSTALL_STATE), exist_ok=True)
+        with open(AUTODARTS_REINSTALL_STATE, "w", encoding="utf-8") as f:
+            json.dump(state, f, indent=2)
+    except Exception:
+        pass
+
+
+def reinstall_is_running() -> bool:
+    """True solange der Lock existiert UND der zugehörige systemd-Unit aktiv ist."""
+    try:
+        if not os.path.exists(AUTODARTS_REINSTALL_LOCK):
+            return False
+        with open(AUTODARTS_REINSTALL_LOCK, "r", encoding="utf-8") as f:
+            info = json.load(f) or {}
+        unit = str(info.get("unit") or "").strip()
+        ts = int(info.get("ts") or 0)
+        if unit:
+            r = subprocess.run(["systemctl", "is-active", unit], capture_output=True, text=True)
+            if r.returncode == 0:
+                return True
+        # Kein aktiver Unit mehr, aber Lock veraltet (< 30 min) → noch als "läuft" werten
+        if ts and (time.time() - ts) < 1800:
+            return not os.path.exists(AUTODARTS_REINSTALL_RESULT)
+        return False
+    except Exception:
+        return False
+
+
+def reinstall_result_code():
+    try:
+        with open(AUTODARTS_REINSTALL_RESULT, "r", encoding="utf-8") as f:
+            return int((f.read() or "").strip())
+    except Exception:
+        return None
+
+
+def start_autodarts_reinstall_background(mode: str = "repair") -> tuple[bool, str]:
+    """Startet die Autodarts-Neuinstallation in einem eigenen transienten Unit.
+
+    mode: 'repair' (--uninstall, Einstellungen bleiben) oder 'purge' (alles weg).
+    Läuft via `systemd-run` außerhalb des Webpanel-CGroups, überlebt Service-Restarts.
+    """
+    mode = (mode or "repair").strip().lower()
+    if mode not in ("repair", "purge"):
+        mode = "repair"
+
+    if not os.path.exists(AUTODARTS_REINSTALL_SCRIPT):
+        return False, t("reinstall.script_missing",
+                        "Neuinstallations-Script nicht gefunden: {path}",
+                        path=AUTODARTS_REINSTALL_SCRIPT)
+
+    if reinstall_is_running():
+        return False, t("reinstall.already_running", "Eine Neuinstallation läuft bereits.")
+
+    # Alte Ergebnis-/Statusreste entfernen
+    for p in (AUTODARTS_REINSTALL_RESULT,):
+        try:
+            if os.path.exists(p):
+                os.remove(p)
+        except Exception:
+            pass
+
+    state = load_reinstall_state()
+    state["started"] = time.strftime("%Y-%m-%d %H:%M:%S")
+    state["finished"] = None
+    state["success"] = None
+    state["error"] = None
+    state["mode"] = mode
+    save_reinstall_state(state)
+
+    unit_name = f"autodarts-reinstall-{mode}-{int(time.time())}"
+
+    try:
+        os.makedirs(os.path.dirname(AUTODARTS_REINSTALL_LOCK), exist_ok=True)
+        with open(AUTODARTS_REINSTALL_LOCK, "w", encoding="utf-8") as f:
+            json.dump({"ts": int(time.time()), "unit": unit_name, "mode": mode}, f)
+    except Exception:
+        pass
+
+    mode_arg = shlex.quote(mode)
+    script = shlex.quote(AUTODARTS_REINSTALL_SCRIPT)
+    log_f = shlex.quote(AUTODARTS_REINSTALL_LOG)
+    lock_f = shlex.quote(AUTODARTS_REINSTALL_LOCK)
+    result_f = shlex.quote(AUTODARTS_REINSTALL_RESULT)
+
+    wrapper_cmd = (
+        f"exec >> {log_f} 2>&1; "
+        f"echo '===== REINSTALL wrapper START {time.strftime('%Y-%m-%d %H:%M:%S')} (mode={mode}) ====='; "
+        "rc=0; "
+        f"sed -i 's/\\r$//' {script} 2>/dev/null || true; "
+        f"bash {script} {mode_arg} || rc=$?; "
+        f"printf '%s\\n' \"$rc\" > {result_f} || true; "
+        f"rm -f {lock_f} || true; "
+        "exit $rc"
+    )
+
+    try:
+        cmd = [
+            "sudo", "-n",
+            "systemd-run",
+            "--unit", unit_name,
+            "--collect",
+            "/bin/bash", "-lc", wrapper_cmd,
+        ]
+        res = subprocess.run(cmd, capture_output=True, text=True)
+
+        if res.returncode == 0:
+            state["unit"] = unit_name
+            state["method"] = "systemd-run"
+            save_reinstall_state(state)
+            return True, t("reinstall.started", "Neuinstallation gestartet (läuft im Hintergrund).")
+
+        # Lock aufräumen, damit kein Dauer-"läuft bereits" entsteht
+        try:
+            if os.path.exists(AUTODARTS_REINSTALL_LOCK):
+                os.remove(AUTODARTS_REINSTALL_LOCK)
+        except Exception:
+            pass
+        state["unit"] = None
+        state["method"] = "systemd-run-failed"
+        state["error"] = (res.stderr or res.stdout or "").strip()[:300]
+        save_reinstall_state(state)
+        return False, t("reinstall.start_failed",
+                        "Neuinstallation konnte nicht gestartet werden: {error}",
+                        error=state["error"])
+
+    except Exception as e:
+        try:
+            if os.path.exists(AUTODARTS_REINSTALL_LOCK):
+                os.remove(AUTODARTS_REINSTALL_LOCK)
+        except Exception:
+            pass
+        state["unit"] = None
+        state["method"] = "exception"
+        state["error"] = str(e)[:300]
+        save_reinstall_state(state)
+        return False, str(e)
+
+
 # ---------------- Caller enable/disable state ----------------
 
 def caller_enabled_config() -> dict:
@@ -6719,6 +6870,40 @@ def api_autodarts_restart():
     except Exception as e:
         return jsonify({"ok": False, "message": str(e)}), 500
     return jsonify({"ok": True})
+
+
+@app.route("/api/autodarts/reinstall", methods=["POST"])
+def api_autodarts_reinstall_start():
+    if not bool(session.get("admin_unlocked", False)):
+        return jsonify({"ok": False, "message": t("admin.locked", "Nicht freigeschaltet.")}), 403
+    data = request.get_json(silent=True) or {}
+    mode = str(data.get("mode") or "repair").strip().lower()
+    if mode not in ("repair", "purge"):
+        return jsonify({"ok": False, "message": t("reinstall.bad_mode", "Ungültiger Modus.")}), 400
+    ok, msg = start_autodarts_reinstall_background(mode)
+    return jsonify({"ok": ok, "message": msg, "mode": mode}), (200 if ok else 400)
+
+
+@app.route("/api/autodarts/reinstall-status", methods=["GET"])
+def api_autodarts_reinstall_status():
+    running = reinstall_is_running()
+    rc = reinstall_result_code()
+    state = load_reinstall_state()
+    success = (rc == 0) if rc is not None else None
+    log_tail = tail_file(AUTODARTS_REINSTALL_LOG, n=30, max_chars=4000)
+
+    if not running and rc is not None:
+        state["finished"] = state.get("finished") or time.strftime("%Y-%m-%d %H:%M:%S")
+        state["success"] = success
+        save_reinstall_state(state)
+
+    return jsonify({
+        "ok": True,
+        "running": running,
+        "success": success,
+        "mode": state.get("mode"),
+        "log_tail": log_tail,
+    })
 
 
 @app.route("/api/autodarts/update", methods=["POST"])
