@@ -217,6 +217,9 @@ ensure_user_service() {
   if [[ ! -f "$USER_SERVICE" ]]; then
     log "Erstelle User-Service: $USER_SERVICE"
     local bin="${V2_BINARY:-${AD_HOME}/.local/share/autodarts/autodarts}"
+    # Kein StateDirectory=: systemd verweigert Symlinks als StateDirectory
+    # (~/.local/state/autodarts ist auf manchen Pis ein Symlink → Exit 238/STATE_DIRECTORY).
+    # Autodarts findet seinen State ohnehin selbst via XDG (wie beim manuellen Start).
     sudo -u "$AD_USER" bash -c "cat > '${USER_SERVICE}'" <<EOF
 [Unit]
 Description=Autodarts board
@@ -233,8 +236,6 @@ Restart=always
 RestartSec=5
 TimeoutStopSec=15
 WatchdogSec=30
-StateDirectory=autodarts
-StateDirectoryMode=0700
 StandardOutput=journal
 StandardError=journal
 
@@ -242,6 +243,16 @@ StandardError=journal
 WantedBy=default.target
 EOF
     chown "$AD_USER:$AD_USER" "$USER_SERVICE" 2>/dev/null || true
+  else
+    # Bestehende Unit reparieren: StateDirectory=/StateDirectoryMode= entfernen,
+    # falls noch vorhanden (sonst scheitert der Start bei Symlink mit 238/STATE_DIRECTORY).
+    if grep -qE '^StateDirectory' "$USER_SERVICE" 2>/dev/null; then
+      log "Patch: StateDirectory aus bestehendem User-Service entfernen (verhindert Exit 238)"
+      sed -i '/^StateDirectory=/d; /^StateDirectoryMode=/d' "$USER_SERVICE" 2>/dev/null || true
+      chown "$AD_USER:$AD_USER" "$USER_SERVICE" 2>/dev/null || true
+      run_as_user systemctl --user daemon-reload 2>/dev/null || true
+      service_active && run_as_user systemctl --user restart autodarts.service 2>/dev/null || true
+    fi
   fi
 
   run_as_user systemctl --user daemon-reload 2>/dev/null || true
