@@ -42,6 +42,7 @@ FILES=(
   "autodarts-tui-wrapper|${BIN_DIR}/autodarts-tui-wrapper"
   "autodarts-v2-migration.sh|${BIN_DIR}/autodarts-v2-migration.sh"
   "modificat_AP_Channel.sh|${LIB_DIR}/modificat_AP_Channel.sh"
+  "autodarts-reinstall.sh|${LIB_DIR}/autodarts-reinstall.sh"
   "webpanel_AP_apply.sh|/usr/local/lib/autodarts/webpanel_AP_apply.sh"
   "91-webpanel_AP|/etc/NetworkManager/dispatcher.d/91-webpanel_AP"
 )
@@ -258,7 +259,7 @@ for entry in "${FILES[@]}"; do
   [[ -z "${DOWNLOADED[${src}]+x}" ]] && continue
   mkdir -p "$(dirname "${dst}")"
   backup_path "${dst}"
-  if [[ "${src}" == "modificat_AP_Channel.sh" ]]; then
+  if [[ "${src}" == "modificat_AP_Channel.sh" || "${src}" == "autodarts-reinstall.sh" ]]; then
     # Root-Script niemals world-writable installieren.
     install -m 755 "${TMP_DIR}/${src}" "${dst}"
   else
