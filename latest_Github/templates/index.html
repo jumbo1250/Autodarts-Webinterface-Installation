@@ -123,7 +123,13 @@ Provided "as is", without warranty.
       </div>
       {% if pi5_headless_info and pi5_headless_info.show %}
         <div class="qa-headless">
-          <div class="qa-headless-title"><span data-key="pi5_headless.quick_title">Raspberry Pi 5 Headless</span></div>
+          <div class="qa-headless-title">
+            {% if pi5_headless_info.is_pi4 %}
+              <span data-key="pi5_headless.quick_title_pi4">Raspberry Pi 4 Monitor</span>
+            {% else %}
+              <span data-key="pi5_headless.quick_title">Raspberry Pi 5 Headless</span>
+            {% endif %}
+          </div>
           <div class="hint qa-headless-state">
             {% if pi5_headless_info.enabled %}
               <span data-key="pi5_headless.status_on">Status: AN – Betrieb ohne Monitor vorbereitet.</span>
@@ -135,11 +141,19 @@ Provided "as is", without warranty.
             <form method="post"
                   action="{{ url_for('admin_pi5_headless', mode='off' if pi5_headless_info.enabled else 'on') }}"
                   data-confirm-key="{{ 'confirm.pi5_headless_off' if pi5_headless_info.enabled else 'confirm.pi5_headless_on' }}"
-                  onsubmit="return confirm(this.getAttribute('data-confirm') || 'Headless-Modus ändern? Danach ist ein Neustart notwendig.');">
+                  data-is-pi4="{{ 'true' if pi5_headless_info.is_pi4 else 'false' }}"
+                  data-mode="{{ 'off' if pi5_headless_info.enabled else 'on' }}"
+                  onsubmit="return _headlessConfirm(this);">
               {% if pi5_headless_info.enabled %}
                 <button type="submit" class="btn qa-headless-btn"><span data-key="pi5_headless.disable_btn">Headless ausschalten</span></button>
               {% else %}
-                <button type="submit" class="btn btn-primary qa-headless-btn"><span data-key="pi5_headless.enable_btn">Für Betrieb OHNE Monitor einschalten</span></button>
+                <button type="submit" class="btn btn-primary qa-headless-btn">
+                  {% if pi5_headless_info.is_pi4 %}
+                    <span data-key="pi5_headless.enable_btn_pi4">Monitor-Modus einschalten</span>
+                  {% else %}
+                    <span data-key="pi5_headless.enable_btn">Für Betrieb OHNE Monitor einschalten</span>
+                  {% endif %}
+                </button>
               {% endif %}
             </form>
           {% else %}
@@ -1954,6 +1968,21 @@ document.addEventListener('DOMContentLoaded', function() {
     });
   }
 });
+
+function _headlessConfirm(form) {
+  var isPi4 = form.getAttribute('data-is-pi4') === 'true';
+  var mode  = form.getAttribute('data-mode');
+  var baseMsg = form.getAttribute('data-confirm') || (typeof t === 'function'
+    ? t('confirm.pi5_headless_on', 'Headless-Modus ändern? Danach ist ein Neustart notwendig.')
+    : 'Headless-Modus ändern? Danach ist ein Neustart notwendig.');
+  if (isPi4 && mode === 'on') {
+    var pi4Warn = (typeof t === 'function')
+      ? t('pi4_headless.performance_warning', 'Hinweis: Raspberry Pi 4 ist weniger leistungsfähig als Pi 5. Kiosk-Modus + Autodarts + Webpanel gleichzeitig kann das System verlangsamen.\n\nTrotzdem Monitor-Modus aktivieren?')
+      : 'Hinweis: Raspberry Pi 4 ist weniger leistungsfähig als Pi 5. Kiosk-Modus + Autodarts + Webpanel gleichzeitig kann das System verlangsamen.\n\nTrotzdem Monitor-Modus aktivieren?';
+    return confirm(pi4Warn);
+  }
+  return confirm(baseMsg);
+}
 </script>
 
 {% if show_v2_welcome %}

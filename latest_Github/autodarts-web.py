@@ -3001,6 +3001,10 @@ def is_pi5_model(model: str | None = None) -> bool:
     model = (model or get_pi_model_name()).strip()
     return "Raspberry Pi 5" in model
 
+def is_pi4_model(model: str | None = None) -> bool:
+    model = (model or get_pi_model_name()).strip()
+    return "Raspberry Pi 4" in model
+
 
 def _pi5_headless_token(output: str | None = None) -> str:
     out = (output or PI5_HEADLESS_OUTPUTS[0]).strip() or PI5_HEADLESS_OUTPUTS[0]
@@ -3082,12 +3086,13 @@ def _write_boot_cmdline(path: Path, cmdline: str) -> None:
 def get_pi5_headless_info() -> dict:
     model = get_pi_model_name()
     is_pi5 = is_pi5_model(model)
+    is_pi4 = is_pi4_model(model)
     path = _pi5_headless_cmdline_path()
     state = _load_pi5_headless_state()
     tokens = _pi5_headless_known_tokens()
     has_token = False
 
-    if path is not None:
+    if path is not None and is_pi5:
         try:
             cmdline = _read_boot_cmdline(path)
             parts = set(cmdline.split())
@@ -3095,11 +3100,12 @@ def get_pi5_headless_info() -> dict:
         except Exception:
             has_token = False
 
-    enabled = bool(is_pi5 and has_token)
+    enabled = bool((is_pi5 and has_token) or (is_pi4 and bool(state.get("enabled"))))
     return {
-        "show": bool(is_pi5),
-        "available": bool(is_pi5 and path is not None),
+        "show": bool(is_pi5 or is_pi4),
+        "available": bool((is_pi5 or is_pi4) and path is not None),
         "enabled": enabled,
+        "is_pi4": is_pi4,
         "model": model,
         "cmdline_path": str(path or ""),
         "token": _pi5_headless_token(),
@@ -3112,69 +3118,73 @@ def get_pi5_headless_info() -> dict:
 
 def apply_pi5_headless_mode(enable: bool) -> dict:
     model = get_pi_model_name()
-    if not is_pi5_model(model):
-        return {"ok": False, "message": t("pi5_headless.only_pi5", "Diese Funktion ist nur für Raspberry Pi 5 sichtbar/verwendbar.")}
+    is_pi5 = is_pi5_model(model)
+    is_pi4 = is_pi4_model(model)
+    if not is_pi5 and not is_pi4:
+        return {"ok": False, "message": t("pi5_headless.only_pi5", "Diese Funktion ist nur für Raspberry Pi 4/5 sichtbar/verwendbar.")}
 
     path = _pi5_headless_cmdline_path()
     if path is None:
         return {"ok": False, "message": t("pi5_headless.cmdline_missing", "cmdline.txt wurde nicht gefunden.")}
 
     try:
-        old_cmdline = _read_boot_cmdline(path)
-        parts = old_cmdline.split()
         state = _load_pi5_headless_state()
-        token = _pi5_headless_token()
-        known_tokens = _pi5_headless_known_tokens()
-
         changed = False
+
+        if is_pi5:
+            old_cmdline = _read_boot_cmdline(path)
+            parts = old_cmdline.split()
+            token = _pi5_headless_token()
+            known_tokens = _pi5_headless_known_tokens()
+
+            if enable:
+                new_parts = [part for part in parts if part not in known_tokens]
+                if token not in new_parts:
+                    new_parts.append(token)
+                new_cmdline = " ".join(new_parts)
+                if new_cmdline != old_cmdline:
+                    if not state.get("backup_cmdline"):
+                        state["backup_cmdline"] = old_cmdline
+                    _write_boot_cmdline(path, new_cmdline)
+                    changed = True
+                state["token"] = token
+                state["cmdline_path"] = str(path)
+                state["resolution"] = PI5_HEADLESS_RESOLUTION
+            else:
+                new_parts = [part for part in parts if part not in known_tokens]
+                new_cmdline = " ".join(new_parts)
+                if new_cmdline != old_cmdline:
+                    _write_boot_cmdline(path, new_cmdline)
+                    changed = True
+
+        raspi_msg = ""
+        # Pi 5 disable: raspi-config B2 absichtlich NICHT aufrufen — Pi 5 läuft als reiner Web-Server
+        # ohne Desktop-Environment; B2 (Desktop-Autologin) würde den Boot brechen.
+        # Pi 4 disable: B2 setzen, damit Kiosk-/Monitor-Betrieb funktioniert.
+        should_raspi_config = enable or is_pi4
+        raspi_config = shutil.which("raspi-config") or "/usr/bin/raspi-config"
+        if should_raspi_config and (Path(raspi_config).exists() or shutil.which("raspi-config")):
+            try:
+                boot_target = "B4" if enable else "B2"
+                result = _run_root_command([raspi_config, "nonint", "do_boot_behaviour", boot_target], timeout=20.0)
+                if result.returncode != 0:
+                    raspi_msg = ((result.stderr or "") + " " + (result.stdout or "")).strip()
+                else:
+                    changed = True
+            except Exception as exc:
+                raspi_msg = str(exc)
+
+        pi_label = "Raspberry Pi 5" if is_pi5 else "Raspberry Pi 4"
         if enable:
-            new_parts = [part for part in parts if part not in known_tokens]
-            if token not in new_parts:
-                new_parts.append(token)
-            new_cmdline = " ".join(new_parts)
-            if new_cmdline != old_cmdline:
-                if not state.get("backup_cmdline"):
-                    state["backup_cmdline"] = old_cmdline
-                _write_boot_cmdline(path, new_cmdline)
-                changed = True
+            msg = t("pi5_headless.enabled_msg", "Headless für {pi} wurde eingeschaltet. Bitte Raspberry neu starten und dann ohne Monitor testen.", pi=pi_label)
+        else:
+            msg = t("pi5_headless.disabled_msg", "Monitor-Modus für {pi} wurde eingeschaltet. Bitte Raspberry neu starten.", pi=pi_label)
+        if raspi_msg:
+            msg += " " + t("pi5_headless.autologin_warning", "Hinweis: Desktop-Autologin konnte nicht sicher über raspi-config gesetzt werden: {error}", error=raspi_msg)
 
-            raspi_msg = ""
-            raspi_config = shutil.which("raspi-config") or "/usr/bin/raspi-config"
-            if Path(raspi_config).exists() or shutil.which("raspi-config"):
-                try:
-                    result = _run_root_command([raspi_config, "nonint", "do_boot_behaviour", "B4"], timeout=20.0)
-                    if result.returncode != 0:
-                        raspi_msg = ((result.stderr or "") + " " + (result.stdout or "")).strip()
-                except Exception as exc:
-                    raspi_msg = str(exc)
-
-            msg = t("pi5_headless.enabled_msg", "Headless für Raspberry Pi 5 wurde eingeschaltet. Bitte Raspberry neu starten und dann ohne Monitor testen.")
-            if raspi_msg:
-                msg += " " + t("pi5_headless.autologin_warning", "Hinweis: Desktop-Autologin konnte nicht sicher über raspi-config gesetzt werden: {error}", error=raspi_msg)
-            state.update({
-                "enabled": True,
-                "pending_reboot": True,
-                "token": token,
-                "cmdline_path": str(path),
-                "resolution": PI5_HEADLESS_RESOLUTION,
-                "changed_ts": time.time(),
-                "message": msg,
-            })
-            _save_pi5_headless_state(state)
-            return {"ok": True, "changed": changed, "needs_reboot": True, "message": msg, "headless_info": get_pi5_headless_info()}
-
-        # Ausschalten: nur die vom Webpanel gesetzten Headless-Tokens entfernen.
-        new_parts = [part for part in parts if part not in known_tokens]
-        new_cmdline = " ".join(new_parts)
-        if new_cmdline != old_cmdline:
-            _write_boot_cmdline(path, new_cmdline)
-            changed = True
-
-        msg = t("pi5_headless.disabled_msg", "Headless für Raspberry Pi 5 wurde ausgeschaltet. Bitte Raspberry neu starten. Desktop-Autologin bleibt unverändert, damit das Image sicher weiter startet.")
         state.update({
-            "enabled": False,
+            "enabled": enable,
             "pending_reboot": True,
-            "cmdline_path": str(path),
             "changed_ts": time.time(),
             "message": msg,
         })
