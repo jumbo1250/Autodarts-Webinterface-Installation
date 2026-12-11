@@ -19,7 +19,7 @@ AUTODARTS_USER="peter"          # Pi-Benutzer (muss bereits existieren)
 HOSTNAME_NEW="AutodartsServer"  # Hostname des Pi
 
 AP_SSID="Autodartsinstall1"     # WLAN-Name des Autodarts-AccessPoints
-AP_PASSWORD="autodarts1234"     # WPA2-Passwort des APs (mindestens 8 Zeichen)
+AP_PASSWORD="Autodarts1234"     # WPA2-Passwort des APs (mindestens 8 Zeichen)
 AP_IP="10.77.0.1"               # IP des Pi im AP-Netz (Gateway für Clients)
 AP_CHANNEL="1"                  # Startkanal (wird automatisch angepasst)
 AP_CONN="Autodarts-AP"          # NM-Verbindungsname (nicht ändern)
