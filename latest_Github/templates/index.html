@@ -269,6 +269,9 @@ Provided "as is", without warranty.
       <button type="button" class="btn btn-small" onclick="openHostnameModal()">
         <span data-key="hero.hostname_btn">Gerätename</span>
       </button>
+      <button type="button" class="btn btn-small" onclick="openRemoteModal()">
+        <span data-key="hero.remote_btn">Fernwartung</span>
+      </button>
     </div>
 
     <!-- Hostname Modal -->
@@ -330,6 +333,66 @@ Provided "as is", without warranty.
 
         <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px;">
           <button type="button" id="reinstallCancelBtn" class="btn btn-small" onclick="document.getElementById('reinstallModal').style.display='none';" data-key="generic.cancel">Abbrechen</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Fernwartung (AnyDesk) Modal -->
+    <div id="remoteModal" style="display:none;position:fixed;inset:0;z-index:9000;background:rgba(0,0,0,0.85);align-items:center;justify-content:center;" onclick="if(event.target===this)this.style.display='none';">
+      <div style="position:relative;background:#1a1a1a;border:1px solid #444;border-radius:12px;padding:28px 24px 20px;max-width:520px;width:92vw;" onclick="event.stopPropagation()">
+        <button type="button" onclick="document.getElementById('remoteModal').style.display='none';"
+          style="position:absolute;top:10px;right:14px;background:none;border:none;color:#aaa;font-size:1.3rem;cursor:pointer;">&times;</button>
+        <h3 style="margin:0 0 6px;color:#eee;" data-key="remote.modal_title">Fernwartung</h3>
+
+        <!-- Lade-/Installationszustand -->
+        <div id="remoteLoading">
+          <p id="remoteLoadingMsg" style="color:#eee;font-size:0.9rem;margin:0 0 10px;">
+            <span data-key="remote.preparing">Fernwartung wird vorbereitet …</span>
+          </p>
+          <pre id="remoteLog" style="display:none;background:#0d0d0d;border:1px solid #333;border-radius:6px;padding:10px;color:#9fe29f;font-size:0.76rem;max-height:220px;overflow:auto;white-space:pre-wrap;margin:0;"></pre>
+        </div>
+
+        <!-- Hinweis: Monitor nötig (headless) -->
+        <div id="remoteHeadless" style="display:none;">
+          <p style="color:#ffc107;font-size:0.9rem;margin:0;" data-key="remote.headless_hint">
+            Fernwartung benötigt einen angeschlossenen Monitor. Auf einem Gerät ohne Bildschirm ist das nicht möglich.
+          </p>
+        </div>
+
+        <!-- Hinweis: Neuer TV Modus (Wayland) -->
+        <div id="remoteWayland" style="display:none;">
+          <p style="color:#ffc107;font-size:0.92rem;margin:0 0 8px;" data-key="remote.wayland_hint">
+            Fernwartung funktioniert nur im <strong>Alten TV Modus</strong>. Ihr Gerät läuft aktuell im <strong>Neuen TV Modus</strong>.
+          </p>
+          <p style="color:#aaa;font-size:0.86rem;margin:0;" data-key="remote.wayland_steps">
+            Bitte stellen Sie im Bereich „TV-Modus" auf <strong>Alter TV Modus</strong> um, starten Sie das Gerät neu und öffnen Sie dann die Fernwartung erneut.
+          </p>
+        </div>
+
+        <!-- Erfolg: ID + Passwort -->
+        <div id="remoteReady" style="display:none;">
+          <p style="color:#aaa;font-size:0.88rem;margin:0 0 14px;" data-key="remote.ready_hint">
+            Geben Sie Ihrem Helfer diese Nummer und das Passwort durch:
+          </p>
+          <div style="display:flex;gap:14px;flex-wrap:wrap;">
+            <div style="flex:1;min-width:150px;background:#0d0d0d;border:1px solid #333;border-radius:8px;padding:12px 14px;">
+              <div style="color:#888;font-size:0.78rem;" data-key="remote.id_label">AnyDesk-Nummer</div>
+              <div id="remoteIdValue" style="color:#6be26b;font-size:1.5rem;font-weight:700;letter-spacing:1px;">—</div>
+            </div>
+            <div style="flex:1;min-width:120px;background:#0d0d0d;border:1px solid #333;border-radius:8px;padding:12px 14px;">
+              <div style="color:#888;font-size:0.78rem;" data-key="remote.password_label">Passwort</div>
+              <div id="remotePwValue" style="color:#eee;font-size:1.5rem;font-weight:700;letter-spacing:1px;">—</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Fehler -->
+        <div id="remoteError" style="display:none;">
+          <p id="remoteErrorMsg" style="color:#ff6b6b;font-size:0.9rem;margin:0;"></p>
+        </div>
+
+        <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:16px;">
+          <button type="button" class="btn btn-small" onclick="document.getElementById('remoteModal').style.display='none';" data-key="generic.close">Schließen</button>
         </div>
       </div>
     </div>
@@ -1336,6 +1399,8 @@ cp /var/log/pi_monitor_test_README.txt ~/
       api_autodarts_restart: "{{ url_for('api_autodarts_restart') }}",
       api_autodarts_reinstall: "{{ url_for('api_autodarts_reinstall_start') }}",
       api_autodarts_reinstall_status: "{{ url_for('api_autodarts_reinstall_status') }}",
+      api_remote_anydesk: "{{ url_for('api_remote_anydesk_start') }}",
+      api_remote_anydesk_status: "{{ url_for('api_remote_anydesk_status') }}",
       api_autodarts_autostart: "{{ url_for('api_autodarts_autostart_toggle') }}",
       api_webpanel_channel: "{{ url_for('api_webpanel_channel') }}",
       api_calibration_mtime: "{{ url_for('camera.api_calibration_mtime') }}",
@@ -1729,6 +1794,78 @@ function pollReinstallStatus() {
     })
     .catch(function() {
       reinstallPollTimer = setTimeout(pollReinstallStatus, 4000);
+    });
+}
+
+// --- Fernwartung (AnyDesk) ---
+var remotePollTimer = null;
+
+function _remoteShow(section) {
+  ['remoteLoading', 'remoteHeadless', 'remoteWayland', 'remoteReady', 'remoteError'].forEach(function(id) {
+    var el = document.getElementById(id);
+    if (el) el.style.display = (id === section) ? '' : 'none';
+  });
+}
+
+function openRemoteModal() {
+  if (remotePollTimer) { clearTimeout(remotePollTimer); remotePollTimer = null; }
+  _remoteShow('remoteLoading');
+  var logEl = document.getElementById('remoteLog');
+  if (logEl) { logEl.style.display = 'none'; logEl.textContent = ''; }
+  document.getElementById('remoteModal').style.display = 'flex';
+
+  fetch(window.app_urls.api_remote_anydesk, { method: 'POST', cache: 'no-store' })
+    .then(function(r) { return r.json(); })
+    .then(function(d) {
+      if (d.state === 'headless') { _remoteShow('remoteHeadless'); return; }
+      if (d.state === 'wayland')  { _remoteShow('remoteWayland'); return; }
+      if (d.state === 'starting' || d.ok) {
+        var logEl2 = document.getElementById('remoteLog');
+        if (logEl2) logEl2.style.display = '';
+        pollRemoteStatus();
+        return;
+      }
+      _remoteShowError(d.message);
+    })
+    .catch(function(e) { _remoteShowError('' + e); });
+}
+
+function _remoteShowError(msg) {
+  _remoteShow('remoteError');
+  var el = document.getElementById('remoteErrorMsg');
+  if (el) el.textContent = (typeof t === 'function')
+    ? t('remote.error', 'Fehler: {msg}', { msg: msg || 'unbekannt' })
+    : ('Fehler: ' + (msg || 'unbekannt'));
+}
+
+function pollRemoteStatus() {
+  if (remotePollTimer) clearTimeout(remotePollTimer);
+  fetch(window.app_urls.api_remote_anydesk_status, { cache: 'no-store' })
+    .then(function(r) { return r.json(); })
+    .then(function(d) {
+      var logEl = document.getElementById('remoteLog');
+      if (logEl && d.log_tail != null) {
+        logEl.textContent = d.log_tail;
+        logEl.scrollTop = logEl.scrollHeight;
+      }
+      if (d.running) {
+        remotePollTimer = setTimeout(pollRemoteStatus, 2500);
+        return;
+      }
+      if (d.success && d.anydesk_id) {
+        var idEl = document.getElementById('remoteIdValue');
+        var pwEl = document.getElementById('remotePwValue');
+        if (idEl) idEl.textContent = d.anydesk_id;
+        if (pwEl) pwEl.textContent = d.password || '—';
+        _remoteShow('remoteReady');
+      } else {
+        _remoteShowError((typeof t === 'function')
+          ? t('remote.start_failed', 'AnyDesk konnte nicht gestartet werden. Bitte Log prüfen.')
+          : 'AnyDesk konnte nicht gestartet werden. Bitte Log prüfen.');
+      }
+    })
+    .catch(function() {
+      remotePollTimer = setTimeout(pollRemoteStatus, 3500);
     });
 }
 

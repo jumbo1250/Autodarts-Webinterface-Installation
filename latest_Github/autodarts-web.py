@@ -935,6 +935,137 @@ def start_autodarts_reinstall_background(mode: str = "repair") -> tuple[bool, st
         return False, str(e)
 
 
+# ---------------- Fernwartung (AnyDesk) ----------------
+
+def load_anydesk_state() -> dict:
+    try:
+        with open(ANYDESK_STATE, "r", encoding="utf-8") as f:
+            return json.load(f) or {}
+    except Exception:
+        return {}
+
+
+def save_anydesk_state(state: dict):
+    try:
+        os.makedirs(os.path.dirname(ANYDESK_STATE), exist_ok=True)
+        with open(ANYDESK_STATE, "w", encoding="utf-8") as f:
+            json.dump(state, f, indent=2)
+    except Exception:
+        pass
+
+
+def anydesk_is_running() -> bool:
+    """True solange der Lock existiert UND der zugehörige systemd-Unit aktiv ist."""
+    try:
+        if not os.path.exists(ANYDESK_LOCK):
+            return False
+        with open(ANYDESK_LOCK, "r", encoding="utf-8") as f:
+            info = json.load(f) or {}
+        unit = str(info.get("unit") or "").strip()
+        ts = int(info.get("ts") or 0)
+        if unit:
+            r = subprocess.run(["systemctl", "is-active", unit], capture_output=True, text=True)
+            if r.returncode == 0:
+                return True
+        if ts and (time.time() - ts) < 600:
+            return not os.path.exists(ANYDESK_RESULT)
+        return False
+    except Exception:
+        return False
+
+
+def anydesk_result_code():
+    try:
+        with open(ANYDESK_RESULT, "r", encoding="utf-8") as f:
+            return int((f.read() or "").strip())
+    except Exception:
+        return None
+
+
+def anydesk_read_id() -> str:
+    try:
+        with open(ANYDESK_ID_FILE, "r", encoding="utf-8") as f:
+            return (f.read() or "").strip()
+    except Exception:
+        return ""
+
+
+def start_anydesk_background() -> tuple[bool, str]:
+    """Installiert/startet AnyDesk in einem eigenen transienten Unit und liest die ID aus."""
+    if not os.path.exists(ANYDESK_SCRIPT):
+        return False, t("remote.script_missing", "Fernwartungs-Script nicht gefunden: {path}", path=ANYDESK_SCRIPT)
+
+    if anydesk_is_running():
+        return False, t("remote.already_running", "Fernwartung wird bereits vorbereitet.")
+
+    for p in (ANYDESK_RESULT,):
+        try:
+            if os.path.exists(p):
+                os.remove(p)
+        except Exception:
+            pass
+
+    state = load_anydesk_state()
+    state["started"] = time.strftime("%Y-%m-%d %H:%M:%S")
+    state["finished"] = None
+    state["success"] = None
+    save_anydesk_state(state)
+
+    unit_name = f"autodarts-anydesk-{int(time.time())}"
+
+    try:
+        os.makedirs(os.path.dirname(ANYDESK_LOCK), exist_ok=True)
+        with open(ANYDESK_LOCK, "w", encoding="utf-8") as f:
+            json.dump({"ts": int(time.time()), "unit": unit_name}, f)
+    except Exception:
+        pass
+
+    script = shlex.quote(ANYDESK_SCRIPT)
+    log_f = shlex.quote(ANYDESK_LOG)
+    lock_f = shlex.quote(ANYDESK_LOCK)
+    result_f = shlex.quote(ANYDESK_RESULT)
+    pw = shlex.quote(ANYDESK_PASSWORD)
+
+    wrapper_cmd = (
+        f"exec >> {log_f} 2>&1; "
+        f"echo '===== ANYDESK wrapper START {time.strftime('%Y-%m-%d %H:%M:%S')} ====='; "
+        "rc=0; "
+        f"sed -i 's/\\r$//' {script} 2>/dev/null || true; "
+        f"ANYDESK_PASSWORD={pw} bash {script} ensure || rc=$?; "
+        f"printf '%s\\n' \"$rc\" > {result_f} || true; "
+        f"rm -f {lock_f} || true; "
+        "exit $rc"
+    )
+
+    try:
+        cmd = ["sudo", "-n", "systemd-run", "--unit", unit_name, "--collect",
+               "/bin/bash", "-lc", wrapper_cmd]
+        res = subprocess.run(cmd, capture_output=True, text=True)
+        if res.returncode == 0:
+            state["unit"] = unit_name
+            state["method"] = "systemd-run"
+            save_anydesk_state(state)
+            return True, t("remote.started", "Fernwartung wird gestartet.")
+
+        try:
+            if os.path.exists(ANYDESK_LOCK):
+                os.remove(ANYDESK_LOCK)
+        except Exception:
+            pass
+        state["error"] = (res.stderr or res.stdout or "").strip()[:300]
+        save_anydesk_state(state)
+        return False, t("remote.start_failed_detail", "Fernwartung konnte nicht gestartet werden: {error}", error=state["error"])
+    except Exception as e:
+        try:
+            if os.path.exists(ANYDESK_LOCK):
+                os.remove(ANYDESK_LOCK)
+        except Exception:
+            pass
+        state["error"] = str(e)[:300]
+        save_anydesk_state(state)
+        return False, str(e)
+
+
 # ---------------- Caller enable/disable state ----------------
 
 def caller_enabled_config() -> dict:
@@ -6900,6 +7031,60 @@ def api_autodarts_reinstall_status():
         "running": running,
         "success": success,
         "mode": state.get("mode"),
+        "log_tail": log_tail,
+    })
+
+
+@app.route("/api/remote/anydesk", methods=["POST"])
+def api_remote_anydesk_start():
+    # Display-Backend prüfen (vorhandene Logik wiederverwenden)
+    info = get_autodarts_display_info()
+    runtime = str(info.get("runtime_backend") or "unknown").lower()
+
+    if runtime == "wayland":
+        return jsonify({
+            "ok": False,
+            "state": "wayland",
+            "message": t("remote.wayland_hint",
+                         "Fernwartung funktioniert nur im Alten TV Modus. Ihr Gerät läuft aktuell im Neuen TV Modus."),
+        })
+    if runtime != "x11":
+        # keine echte Desktop-Session (z.B. Pi 4 headless)
+        return jsonify({
+            "ok": False,
+            "state": "headless",
+            "message": t("remote.headless_hint",
+                         "Fernwartung benötigt einen angeschlossenen Monitor."),
+        })
+
+    ok, msg = start_anydesk_background()
+    return jsonify({
+        "ok": ok,
+        "state": "starting" if ok else "error",
+        "message": msg,
+    }), (200 if ok else 400)
+
+
+@app.route("/api/remote/anydesk-status", methods=["GET"])
+def api_remote_anydesk_status():
+    running = anydesk_is_running()
+    rc = anydesk_result_code()
+    success = (rc == 0) if rc is not None else None
+    anydesk_id = anydesk_read_id() if not running else ""
+    log_tail = tail_file(ANYDESK_LOG, n=30, max_chars=4000)
+
+    if not running and rc is not None:
+        state = load_anydesk_state()
+        state["finished"] = state.get("finished") or time.strftime("%Y-%m-%d %H:%M:%S")
+        state["success"] = success
+        save_anydesk_state(state)
+
+    return jsonify({
+        "ok": True,
+        "running": running,
+        "success": success,
+        "anydesk_id": anydesk_id,
+        "password": ANYDESK_PASSWORD,
         "log_tail": log_tail,
     })
 
