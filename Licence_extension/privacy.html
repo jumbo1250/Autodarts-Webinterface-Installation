@@ -1,90 +1,85 @@
 <!DOCTYPE html>
 <html lang="de">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Datenschutzerklärung – Autodarts Themes</title>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Datenschutzerklärung – Autodarts Layouts</title>
   <style>
-    body {
-      font-family: Arial, sans-serif;
-      max-width: 900px;
-      margin: 40px auto;
-      padding: 0 20px;
-      line-height: 1.6;
-      color: #222;
-      background: #fff;
-    }
-    h1, h2 {
-      color: #111;
-    }
-    code {
-      background: #f4f4f4;
-      padding: 2px 6px;
-      border-radius: 4px;
-    }
-    .box {
-      background: #f8f8f8;
-      border: 1px solid #ddd;
-      padding: 16px;
-      border-radius: 8px;
-    }
+    body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; max-width: 820px; margin: 0 auto; padding: 32px 20px; line-height: 1.6; color: #1a1a1a; background: #fff; }
+    h1 { font-size: 26px; margin-bottom: 4px; }
+    h2 { font-size: 18px; margin-top: 28px; }
+    .meta { color: #666; font-size: 14px; margin-bottom: 24px; }
+    ul { padding-left: 20px; }
+    code { background: #f2f2f2; padding: 1px 5px; border-radius: 4px; font-size: 90%; }
+    .box { background: #f7f7f9; border: 1px solid #e3e3e8; border-radius: 10px; padding: 14px 18px; margin: 18px 0; }
   </style>
 </head>
 <body>
-  <h1>Datenschutzerklärung für „Autodarts Themes“</h1>
+  <h1>Datenschutzerklärung</h1>
+  <div class="meta">Browser-Erweiterung <strong>„Autodarts Layouts"</strong> · Stand: 12.12.2026</div>
 
-  <p>
-    Diese Datenschutzerklärung gilt für die Browser-Erweiterung <strong>Autodarts Themes</strong>.
-  </p>
+  <p>Diese Datenschutzerklärung gilt für die Chrome-/Firefox-Erweiterung <strong>„Autodarts Layouts"</strong>
+  (nachfolgend „die Erweiterung"). Die Erweiterung passt die Darstellung von Autodarts an
+  (<code>https://play.autodarts.io</code> und <code>https://play.autodarts.com</code>) und bietet optionale
+  Funktionen wie Designs, Dartscheiben-Optimierung, Dart-Zoom, Checkout-Zoom, Takeout-Overlay sowie Audio-Ansagen (Caller) und Soundeffekte.</p>
 
-  <h2>1. Zweck der Erweiterung</h2>
-  <p>
-    Die Erweiterung dient ausschließlich dazu, das im lokalen Autodarts-Webpanel ausgewählte CSS-Theme
-    auf <code>https://play.autodarts.io/</code> anzuwenden.
-  </p>
+  <div class="box">
+    <strong>Kurzfassung:</strong> Die Erweiterung sammelt keine personenbezogenen Daten, überträgt keine Daten
+    an den Entwickler und nutzt kein Tracking. Alle Einstellungen und importierten Dateien bleiben lokal in
+    deinem Browser. Netzwerkanfragen erfolgen nur an Adressen, die du selbst angibst, oder an die Autodarts-
+    bzw. GitHub-Server zum Laden von Designs.
+  </div>
+
+  <h2>1. Verantwortlicher</h2>
+  <p>Peter Rottmann<br>E-Mail: <a href="mailto:peter@rottmanninfo.at">peter@rottmanninfo.at</a></p>
 
   <h2>2. Welche Daten verarbeitet werden</h2>
-  <div class="box">
-    <ul>
-      <li>Die Erweiterung ruft das aktive CSS-Theme vom lokalen Webpanel ab, z. B. über <code>http://10.77.0.1/</code>.</li>
-      <li>Die Erweiterung speichert das zuletzt geladene CSS-Theme lokal im Browser, um die Ladezeit zu verbessern.</li>
-      <li>Die Erweiterung arbeitet nur auf <code>https://play.autodarts.io/</code>.</li>
-    </ul>
-  </div>
+  <p>Die Erweiterung verarbeitet ausschließlich die folgenden Daten – und zwar <strong>nur lokal in deinem Browser</strong>:</p>
+  <ul>
+    <li><strong>Einstellungen</strong> (z. B. gewähltes Design, Zoom, Dart-Zoom-/Caller-/Sound-FX-Konfiguration,
+      Takeout, Sprache, Fensterpositionen) werden über die Browser-Speicher-API <code>storage.local</code> gespeichert.</li>
+    <li><strong>CSS-Designs</strong> werden zur schnelleren Anzeige zwischengespeichert.</li>
+    <li><strong>Von dir importierte Audiodateien</strong> (Caller-Pakete, einzelne Sounddateien) werden in der
+      lokalen Browser-Datenbank (IndexedDB) der Erweiterung gespeichert, damit sie dauerhaft erhalten bleiben.</li>
+  </ul>
+  <p>Diese Daten verlassen deinen Computer nicht und werden nicht an den Entwickler oder Dritte übertragen.</p>
 
-  <h2>3. Welche Daten nicht verarbeitet werden</h2>
-  <div class="box">
-    <ul>
-      <li>Es werden keine personenbezogenen Daten verkauft.</li>
-      <li>Es werden keine Zahlungsdaten, Passwörter oder Kontodaten erfasst.</li>
-      <li>Es findet kein Tracking zu Werbezwecken statt.</li>
-      <li>Es werden keine Daten an Dritte weitergegeben.</li>
-      <li>Es werden keine externen ausführbaren Skripte nachgeladen.</li>
-    </ul>
-  </div>
+  <h2>3. Netzwerkverbindungen</h2>
+  <p>Die Erweiterung stellt nur in folgenden, von dir ausgelösten Fällen Verbindungen her:</p>
+  <ul>
+    <li><strong>Autodarts-Board (lokal):</strong> Abruf des aktiven CSS-Designs von der lokalen Board-Adresse
+      (z. B. <code>http://10.77.0.1</code>, <code>http://127.0.0.1</code>, <code>http://localhost</code>).</li>
+    <li><strong>Design-Updates:</strong> Laden von Design-Paketen von GitHub, wenn du „Designs online aktualisieren" wählst.</li>
+    <li><strong>Sound-Pakete:</strong> Wenn du eine ZIP-URL eingibst, lädt die Erweiterung diese Datei von der
+      angegebenen Adresse herunter. Dabei wird die von dir eingegebene URL aufgerufen; es werden keine
+      zusätzlichen Daten übermittelt. Für diesen optionalen Zugriff fragt der Browser einmalig um Erlaubnis.</li>
+    <li><strong>Eigene Hintergrundbilder:</strong> Wenn du eine Bild-URL angibst, wird das Bild von dieser Adresse geladen.</li>
+  </ul>
+  <p>In allen Fällen werden nur die von dir angegebenen bzw. die zum Laden der Designs nötigen Adressen
+  kontaktiert. Es findet keine Übertragung deiner Daten an Server des Entwicklers statt.</p>
 
-  <h2>4. Lokale Speicherung</h2>
-  <p>
-    Zur Verbesserung der Leistung kann die Erweiterung das zuletzt verwendete CSS-Theme lokal im Browser speichern.
-    Diese Speicherung dient ausschließlich dazu, das Theme schneller erneut anwenden zu können.
-  </p>
+  <h2>4. Was ausdrücklich NICHT passiert</h2>
+  <ul>
+    <li>Keine Erhebung oder Weitergabe personenbezogener Daten.</li>
+    <li>Kein Verkauf von Daten.</li>
+    <li>Kein Tracking, keine Analyse, keine Werbung.</li>
+    <li>Keine Verarbeitung von Zahlungsdaten, Passwörtern oder Zugangsdaten.</li>
+    <li>Keine Weitergabe von Daten an Dritte für deren eigene Zwecke.</li>
+  </ul>
 
-  <h2>5. Datenübertragung</h2>
-  <p>
-    Die Erweiterung kommuniziert nur mit dem lokalen Autodarts-Webpanel des Nutzers, um das aktuell gewählte Theme abzurufen.
-    Es erfolgt keine Übertragung an Werbedienste, Analyseplattformen oder sonstige Dritte.
-  </p>
+  <h2>5. Berechtigungen</h2>
+  <p>Die breite Host-Berechtigung (Zugriff auf Websites) wird <strong>nur optional</strong> und ausschließlich dann
+  angefragt, wenn du ein Sound-Paket per ZIP-URL herunterladen möchtest. Sie dient allein diesem Download und
+  wird für keinen anderen Zweck verwendet.</p>
 
-  <h2>6. Änderungen dieser Datenschutzerklärung</h2>
-  <p>
-    Diese Datenschutzerklärung kann aktualisiert werden, wenn sich Funktionsumfang oder technische Umsetzung der Erweiterung ändern.
-  </p>
+  <h2>6. Speicherdauer &amp; Löschung</h2>
+  <p>Alle Daten bleiben lokal, bis du sie entfernst – etwa durch Löschen der importierten Clips in der
+  Erweiterung, Zurücksetzen der Einstellungen oder Deinstallation der Erweiterung.</p>
 
-  <h2>7. Kontakt</h2>
-  <p>
-    Verantwortlich für diese Erweiterung:<br>
-    <strong>Peter Rottmann</strong><br>
-    E-Mail: <strong>peter@rottmanninfo.at</strong>
-  </p>
+  <h2>7. Änderungen</h2>
+  <p>Diese Erklärung kann bei Funktionsänderungen aktualisiert werden. Das jeweils gültige Datum steht oben.</p>
+
+  <h2>8. Kontakt</h2>
+  <p>Bei Fragen zum Datenschutz: <a href="mailto:peter@rottmanninfo.at">peter@rottmanninfo.at</a></p>
 </body>
 </html>
