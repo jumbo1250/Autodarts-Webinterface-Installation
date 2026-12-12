@@ -3116,6 +3116,30 @@ def get_pi5_headless_info() -> dict:
     }
 
 
+def _apply_pi4_usb_fixes() -> str:
+    """Setzt usbcore.autosuspend=-1 (cmdline.txt) + usb_max_current_enable=1 (config.txt) für Pi 4 Monitor-Betrieb."""
+    msgs = []
+    path = _pi5_headless_cmdline_path()
+    if path:
+        try:
+            cmdline = _read_boot_cmdline(path)
+            if "usbcore.autosuspend=" not in cmdline:
+                _write_boot_cmdline(path, cmdline.rstrip() + " usbcore.autosuspend=-1")
+                msgs.append("usbcore.autosuspend=-1")
+        except Exception as exc:
+            msgs.append(f"cmdline.txt Fehler: {exc}")
+    config_path = Path("/boot/firmware/config.txt")
+    if config_path.exists():
+        try:
+            content = config_path.read_text(encoding="utf-8")
+            if "usb_max_current_enable" not in content:
+                config_path.write_text(content.rstrip() + "\nusb_max_current_enable=1\n", encoding="utf-8")
+                msgs.append("usb_max_current_enable=1")
+        except Exception as exc:
+            msgs.append(f"config.txt Fehler: {exc}")
+    return ", ".join(msgs)
+
+
 def apply_pi5_headless_mode(enable: bool) -> dict:
     model = get_pi_model_name()
     is_pi5 = is_pi5_model(model)
@@ -3174,11 +3198,18 @@ def apply_pi5_headless_mode(enable: bool) -> dict:
             except Exception as exc:
                 raspi_msg = str(exc)
 
+        usb_fix_msg = ""
+        if is_pi4 and not enable:
+            usb_applied = _apply_pi4_usb_fixes()
+            if usb_applied:
+                usb_fix_msg = " " + t("pi4_monitor.usb_fixes_applied", "USB-Optimierungen gesetzt ({fixes}).", fixes=usb_applied)
+
         pi_label = "Raspberry Pi 5" if is_pi5 else "Raspberry Pi 4"
         if enable:
             msg = t("pi5_headless.enabled_msg", "Headless für {pi} wurde eingeschaltet. Bitte Raspberry neu starten und dann ohne Monitor testen.", pi=pi_label)
         else:
             msg = t("pi5_headless.disabled_msg", "Monitor-Modus für {pi} wurde eingeschaltet. Bitte Raspberry neu starten.", pi=pi_label)
+            msg += usb_fix_msg
         if raspi_msg:
             msg += " " + t("pi5_headless.autologin_warning", "Hinweis: Desktop-Autologin konnte nicht sicher über raspi-config gesetzt werden: {error}", error=raspi_msg)
 

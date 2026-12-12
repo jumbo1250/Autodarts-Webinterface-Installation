@@ -877,6 +877,7 @@
     "pi5_headless.apply_failed": "Headless konnte nicht geändert werden: {error}",
     "pi5_headless.invalid_mode": "Ungültiger Headless-Modus.",
     "pi4_headless.performance_warning": "Hinweis: Raspberry Pi 4 ist weniger leistungsfähig als Pi 5. Kiosk-Modus + Autodarts + Webpanel gleichzeitig kann das System verlangsamen.\n\nTrotzdem Monitor-Modus aktivieren?",
+    "pi4_monitor.usb_fixes_applied": "USB-Optimierungen gesetzt ({fixes}).",
     "confirm.pi5_headless_on": "Headless für Betrieb OHNE Monitor einschalten? Danach ist ein Neustart notwendig.",
     "confirm.pi5_headless_off": "Headless wieder ausschalten? Danach ist ein Neustart notwendig.",
     "wled_presets.help.off_soff_title": "OFF / SOFF Unterschied:",
