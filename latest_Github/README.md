@@ -2,13 +2,23 @@
 
 Ein Flask-basiertes Webinterface für [Autodarts](https://autodarts.io) auf Raspberry Pi. Ermöglicht die komplette Verwaltung des Pi über den Browser – ohne Monitor, Tastatur oder SSH.
 
+> ## ⚠️ NUR im Ordner `latest_Github/` bearbeiten!
+>
+> **VS Code / KI-Assistenten dürfen ausschließlich im Ordner `latest_Github/` Dateien ändern.**
+> **NIEMALS** in `latest/` oder anderen Ordnern etwas modifizieren.
+>
+> - `latest_Github/` → aktive Entwicklungsversion (hier wird gearbeitet)
+> - `latest/` → GitHub-Distribution, von der die Pis live laden (nur bewusstes Release, nicht automatisch anfassen)
+
 ## Unterstützte Hardware
 
 | Modell | Headless | Monitor/Kiosk | AP-Modus | Getestet |
 |--------|----------|---------------|----------|----------|
 | Raspberry Pi 3 | ✓ | — | ✓ | ✓ |
-| Raspberry Pi 4 | ✓ | ✓ | ✓ | ✓ |
-| Raspberry Pi 5 | ✓ | ✓ | ✓ | ✓ |
+| Raspberry Pi 4 | ✓ | — | ✓ | ✓ |
+| Raspberry Pi 5 | ✓ (Toggle) | — | ✓ | ✓ |
+
+> **Hinweis:** Der frühere **Pi‑4 Monitor-Modus** wurde entfernt – er verursachte in der Praxis USB-Port-Probleme (fälschlich gesetzter Pi‑5-Parameter `usb_max_current_enable`). Der Headless-Toggle im Webpanel ist **nur für den Pi 5**. Pi 3/4 laufen ohnehin headless.
 
 ## Schnellstart (frischer Pi)
 

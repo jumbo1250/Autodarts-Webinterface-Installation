@@ -1,5 +1,7 @@
 # Technische Spezifikation – Autodarts Webpanel
 
+> ⚠️ **NUR im Ordner `latest_Github/` bearbeiten.** VS Code / KI-Assistenten dürfen niemals in `latest/` oder anderen Ordnern Dateien ändern. Details: siehe AGENT.md.
+
 ## Architektur
 
 ```
@@ -63,34 +65,26 @@ Kein MAC-Matching nötig – gilt für alle Pi-Modelle.
 | `peter` | 1000 | /home/peter | Haupt-Linux-User |
 | `Autodarts` | 1000 | /home/peter | Alias-User, gleiches Home + UID |
 
-`Autodarts` wird beim ersten Aktivieren des Monitor-Modus (Pi 4) automatisch angelegt falls nicht vorhanden.
+`Autodarts` wird bei Bedarf (Pi‑5 Display-Modus) automatisch angelegt falls nicht vorhanden.
 
 ## Pi-Modell-Erkennung
 
 ```python
 get_pi_model_name()   # liest /proc/device-tree/model
 is_pi5_model(model)   # "Raspberry Pi 5" in model
-is_pi4_model(model)   # "Raspberry Pi 4" in model
 ```
+(`is_pi4_model` existiert nicht mehr – der Pi‑4-Sonderweg wurde entfernt.)
 
-## Headless-Modus
+## Headless-Modus (nur Pi 5)
+
+Der Webpanel-Headless-Toggle (`apply_pi5_headless_mode()`) ist **ausschließlich für den Pi 5**. Pi 3/4 laufen ohnehin headless und haben keinen Toggle.
 
 ### Pi 5
 - **AN:** `video=HDMI-A-1:1920x1080@60D` in `/boot/firmware/cmdline.txt` + `raspi-config B4`
 - **AUS:** Token entfernen (raspi-config B2 wird NICHT aufgerufen – Pi 5 läuft als reiner Web-Server ohne Desktop)
 
-### Pi 4
-- **AN:** `raspi-config B4` (Konsolen-Autologin)
-- **AUS:** `raspi-config B2` + `graphical.target` + lightdm autologin + USB-Fixes
-
-## Pi 4 USB-Fixes (Monitor-Modus)
-
-Werden automatisch beim Aktivieren des Monitor-Modus gesetzt:
-
-| Fix | Datei | Grund |
-|-----|-------|-------|
-| `usbcore.autosuspend=-1` | `/boot/firmware/cmdline.txt` | Verhindert xHCI-Zustandsfehler beim Boot |
-| `usb_max_current_enable=1` | `/boot/firmware/config.txt` | Erhöht USB-Strombudget für 3 Kameras + Dongle |
+### Pi 4 Monitor-Modus – ENTFERNT
+Der frühere Pi‑4 Monitor-/Headless-Toggle inkl. automatischer USB-Fixes wurde **entfernt**. Grund: Der gesetzte Parameter `usb_max_current_enable=1` ist ein Pi‑5-Key, der auf dem Pi 4 USB-Port-Probleme verursachte. Nicht erneut einbauen (korrekter Pi‑4-Key wäre `max_usb_current=1`).
 
 ## Update-Flow
 

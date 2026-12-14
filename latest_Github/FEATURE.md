@@ -1,5 +1,7 @@
 # Feature-Übersicht – Autodarts Webpanel
 
+> ⚠️ **Entwicklung nur im Ordner `latest_Github/`.** VS Code / KI-Assistenten dürfen niemals in `latest/` oder anderen Ordnern Dateien ändern. Details: AGENT.md.
+
 ## Pi-Modell-Kompatibilität
 
 | Feature | Pi 3 | Pi 4 | Pi 5 |
@@ -8,8 +10,7 @@
 | AP-Modus | ✓ | ✓ | ✓ |
 | WiFi-Verwaltung | ✓ | ✓ | ✓ |
 | Kamera-Konfiguration | ✓ | ✓ | ✓ |
-| Headless-Modus toggle | — | ✓ | ✓ |
-| Monitor-Modus (autologin) | — | ✓ | — |
+| Headless-Modus toggle | — | — | ✓ |
 | Display-Modus (X11/Wayland) | — | — | ✓ |
 | GPIO Button + LED | ✓ | ✓ | ✓ |
 | WLED-Integration | ✓ | ✓ | ✓ |
@@ -45,7 +46,7 @@
 ## System & Hardware
 
 - **GPIO Button + LED**: Taster für Restart/Shutdown/AP-Toggle, LED-Statusanzeige
-- **Headless-Modus (Pi 4/5)**: Monitor deaktivieren/aktivieren per Klick
+- **Headless-Modus (nur Pi 5)**: Monitor deaktivieren/aktivieren per Klick (Pi 3/4 laufen ohnehin headless)
 - **Display-Modi (Pi 5)**: Zwischen X11 und Wayland wechseln
 - **OS-Update**: System-Update aus dem Webpanel
 - **UFW-Firewall**: Firewall-Regeln verwalten
@@ -78,5 +79,8 @@
 
 ## Geplant / In Arbeit
 
-- Pi 4 Kiosk-Modus (Chromium fullscreen)
 - Weitere Blueprint-Auslagerungen aus autodarts-web.py
+
+## Verworfen
+
+- **Pi 4 Monitor-/Kiosk-Modus**: Entfernt – verursachte USB-Port-Probleme (fälschlich gesetzter Pi‑5-Parameter `usb_max_current_enable`). Nicht erneut einbauen.

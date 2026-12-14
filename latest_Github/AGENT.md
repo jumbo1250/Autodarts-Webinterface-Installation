@@ -2,14 +2,17 @@
 
 Dieses Dokument beschreibt kritische Eigenheiten und Fallstricke dieses Projekts für KI-Assistenten und neue Entwickler.
 
-## Zwei VERSCHIEDENE Verzeichnisse
+## ⚠️ NUR in `latest_Github/` arbeiten – HARTE REGEL
 
 ```
 latest/           → GitHub Distribution (live, Pis laden davon)
-latest_Github/    → Lokale Entwicklungsversion (neuere Scripts)
+latest_Github/    → Lokale Entwicklungsversion (neuere Scripts)  ← HIER ARBEITEN
 ```
 
-**NIEMALS** unkontrolliert zwischen beiden synchronisieren. `latest/` enthält eine andere Version von `autodarts-webpanel-update.sh` als `latest_Github/`.
+**VS Code / KI-Assistenten dürfen ausschließlich Dateien in `latest_Github/` ändern.**
+**NIEMALS** in `latest/` oder anderen Ordnern etwas modifizieren, verschieben oder löschen.
+
+`latest/` wird nur bei einem bewussten, manuellen Release aktualisiert – nicht als Nebeneffekt einer Code-Änderung. **NIEMALS** unkontrolliert zwischen beiden synchronisieren. `latest/` enthält eine andere Version von `autodarts-webpanel-update.sh` als `latest_Github/`.
 
 ## Kritische Konfiguration – AP darf NIEMALS fehlen
 
@@ -33,9 +36,11 @@ video=HDMI-A-1:1920x1080@60D
 Nur für Pi 5 (KMS/VideoCore VII). Nicht auf Pi 4 anwenden.  
 Beim Deaktivieren (AUS) auf Pi 5: `raspi-config B2` wird **absichtlich NICHT** aufgerufen – der Pi 5 hat kein Desktop-Environment.
 
-## Pi 4 Headless AUS – raspi-config B2 Warnung
+## Pi 4 Monitor-Modus – ENTFERNT (nicht wieder einbauen)
 
-Auf einigen Pi 4 Systemen setzt `raspi-config nonint do_boot_behaviour B2` **nicht** `graphical.target`. Deshalb wird `systemctl set-default graphical.target` explizit aufgerufen.
+Der frühere Pi‑4 Monitor-/Headless-Toggle wurde bewusst entfernt. Er schrieb beim Umschalten `usb_max_current_enable=1` in die `config.txt` – das ist ein **Raspberry‑Pi‑5-Parameter**, den der Pi 4 nicht kennt, und verursachte in der Praxis USB-Port-Probleme (siehe Hardware-Betrieb mit Monitor). Der Headless-Toggle ist jetzt **Pi‑5-only** (`apply_pi5_headless_mode()` prüft `is_pi5_model()`). `is_pi4_model` und `_apply_pi4_usb_fixes` existieren nicht mehr.
+
+**Nicht erneut hinzufügen.** Falls echte Pi‑4-USB-Stromanpassung je nötig wäre, ist der korrekte Key `max_usb_current=1`, NICHT `usb_max_current_enable`.
 
 ## Flask läuft als root
 
@@ -46,20 +51,19 @@ Auf einigen Pi 4 Systemen setzt `raspi-config nonint do_boot_behaviour B2` **nic
 
 ```python
 is_pi5_model()  # "Raspberry Pi 5" in /proc/device-tree/model
-is_pi4_model()  # "Raspberry Pi 4" in /proc/device-tree/model
 ```
-Beide können gleichzeitig False sein (Pi 3, unbekannte Hardware) → Code muss das behandeln.
+Kann False sein (Pi 3/4, unbekannte Hardware) → Code muss das behandeln. `is_pi4_model` gibt es nicht mehr.
 
 ## Alias-User "Autodarts"
 
-Existiert auf bestehenden Systemen als `/etc/passwd`-Eintrag mit UID 1000 (gleich wie `peter`), gleiche Home `/home/peter`. Wird beim Aktivieren des Monitor-Modus automatisch angelegt falls fehlend (`useradd -o`).
+Existiert auf bestehenden Systemen als `/etc/passwd`-Eintrag mit UID 1000 (gleich wie `peter`), gleiche Home `/home/peter`. Wird bei Bedarf automatisch angelegt falls fehlend (`useradd -o`).
 
 ## USB auf Pi 4 mit 3 Kameras
 
-Kameras `0bdc:2710` (SiGma Micro) antworten nicht auf viele UVC-GET_INFO-Queries (5 Sek. Timeout je Query). Das blockiert den USB-Bus beim Boot. Fix:
-- `usbcore.autosuspend=-1` in `cmdline.txt`
-- `usb_max_current_enable=1` in `config.txt`
+Kameras `0bdc:2710` (SiGma Micro) antworten nicht auf viele UVC-GET_INFO-Queries (5 Sek. Timeout je Query). Das blockiert den USB-Bus beim Boot. Hardware-Empfehlung:
 - Dongle/WiFi auf Port 1 stecken (enumeriert vor Kameras)
+
+> ⚠️ **Nicht per Boot-Parameter „fixen".** Das frühere automatische Setzen von `usb_max_current_enable=1` (Pi‑5-Key!) in der `config.txt` verursachte am Pi 4 USB-Port-Probleme und wurde entfernt. Falls überhaupt nötig, ist der korrekte Pi‑4-Key `max_usb_current=1` – aber nur bewusst und getestet, nicht automatisch über das Webpanel.
 
 ## Service-Namen
 
