@@ -3001,10 +3001,6 @@ def is_pi5_model(model: str | None = None) -> bool:
     model = (model or get_pi_model_name()).strip()
     return "Raspberry Pi 5" in model
 
-def is_pi4_model(model: str | None = None) -> bool:
-    model = (model or get_pi_model_name()).strip()
-    return "Raspberry Pi 4" in model
-
 
 def _pi5_headless_token(output: str | None = None) -> str:
     out = (output or PI5_HEADLESS_OUTPUTS[0]).strip() or PI5_HEADLESS_OUTPUTS[0]
@@ -3086,13 +3082,12 @@ def _write_boot_cmdline(path: Path, cmdline: str) -> None:
 def get_pi5_headless_info() -> dict:
     model = get_pi_model_name()
     is_pi5 = is_pi5_model(model)
-    is_pi4 = is_pi4_model(model)
     path = _pi5_headless_cmdline_path()
     state = _load_pi5_headless_state()
     tokens = _pi5_headless_known_tokens()
     has_token = False
 
-    if path is not None and is_pi5:
+    if path is not None:
         try:
             cmdline = _read_boot_cmdline(path)
             parts = set(cmdline.split())
@@ -3100,12 +3095,11 @@ def get_pi5_headless_info() -> dict:
         except Exception:
             has_token = False
 
-    enabled = bool((is_pi5 and has_token) or (is_pi4 and bool(state.get("enabled"))))
+    enabled = bool(is_pi5 and has_token)
     return {
-        "show": bool(is_pi5 or is_pi4),
-        "available": bool((is_pi5 or is_pi4) and path is not None),
+        "show": bool(is_pi5),
+        "available": bool(is_pi5 and path is not None),
         "enabled": enabled,
-        "is_pi4": is_pi4,
         "model": model,
         "cmdline_path": str(path or ""),
         "token": _pi5_headless_token(),
@@ -3116,159 +3110,71 @@ def get_pi5_headless_info() -> dict:
     }
 
 
-def _ensure_autodarts_display_user() -> tuple[str, str]:
-    """Prüft ob 'Autodarts' existiert, legt ihn sonst als Alias auf UID-1000-User an."""
-    username = "Autodarts"
-    try:
-        pwd.getpwnam(username)
-        return username, ""
-    except KeyError:
-        pass
-    try:
-        base = pwd.getpwuid(1000)
-        # Alias-User: gleiche UID/GID/Home wie UID-1000-User, eigenes Passwort
-        subprocess.run(
-            ["useradd", "-o", "-u", str(base.pw_uid), "-g", str(base.pw_gid),
-             "-d", base.pw_dir, "-s", "/bin/bash", username],
-            check=True, capture_output=True
-        )
-        subprocess.run(["chpasswd"], input=f"{username}:Autodarts1234",
-                       text=True, check=True, capture_output=True)
-        return username, f"Alias-User '{username}' angelegt (→ {base.pw_name})"
-    except Exception as exc:
-        try:
-            fallback = pwd.getpwuid(1000).pw_name
-            return fallback, f"Alias konnte nicht angelegt werden, verwende '{fallback}'"
-        except Exception:
-            return AUTODARTS_USER, ""
-
-
-def _apply_pi4_monitor_autologin() -> str:
-    """Setzt graphical.target + lightdm autologin für Pi 4 Monitor-Betrieb."""
-    msgs = []
-    try:
-        _run_root_command(["systemctl", "set-default", "graphical.target"], timeout=10.0)
-        msgs.append("graphical.target")
-    except Exception as exc:
-        msgs.append(f"graphical.target Fehler: {exc}")
-    try:
-        desktop_user, user_msg = _ensure_autodarts_display_user()
-        if user_msg:
-            msgs.append(user_msg)
-        conf_dir = Path("/etc/lightdm/lightdm.conf.d")
-        conf_dir.mkdir(parents=True, exist_ok=True)
-        (conf_dir / "autodarts-autologin.conf").write_text(
-            f"[Seat:*]\nautologin-user={desktop_user}\nautologin-user-timeout=0\n",
-            encoding="utf-8"
-        )
-        msgs.append(f"lightdm autologin ({desktop_user})")
-    except Exception as exc:
-        msgs.append(f"lightdm Fehler: {exc}")
-    return ", ".join(msgs)
-
-
-def _apply_pi4_usb_fixes() -> str:
-    """Setzt usbcore.autosuspend=-1 (cmdline.txt) + usb_max_current_enable=1 (config.txt) für Pi 4 Monitor-Betrieb."""
-    msgs = []
-    path = _pi5_headless_cmdline_path()
-    if path:
-        try:
-            cmdline = _read_boot_cmdline(path)
-            if "usbcore.autosuspend=" not in cmdline:
-                _write_boot_cmdline(path, cmdline.rstrip() + " usbcore.autosuspend=-1")
-                msgs.append("usbcore.autosuspend=-1")
-        except Exception as exc:
-            msgs.append(f"cmdline.txt Fehler: {exc}")
-    config_path = Path("/boot/firmware/config.txt")
-    if config_path.exists():
-        try:
-            content = config_path.read_text(encoding="utf-8")
-            if "usb_max_current_enable" not in content:
-                config_path.write_text(content.rstrip() + "\nusb_max_current_enable=1\n", encoding="utf-8")
-                msgs.append("usb_max_current_enable=1")
-        except Exception as exc:
-            msgs.append(f"config.txt Fehler: {exc}")
-    return ", ".join(msgs)
-
-
 def apply_pi5_headless_mode(enable: bool) -> dict:
     model = get_pi_model_name()
-    is_pi5 = is_pi5_model(model)
-    is_pi4 = is_pi4_model(model)
-    if not is_pi5 and not is_pi4:
-        return {"ok": False, "message": t("pi5_headless.only_pi5", "Diese Funktion ist nur für Raspberry Pi 4/5 sichtbar/verwendbar.")}
+    if not is_pi5_model(model):
+        return {"ok": False, "message": t("pi5_headless.only_pi5", "Diese Funktion ist nur für Raspberry Pi 5 sichtbar/verwendbar.")}
 
     path = _pi5_headless_cmdline_path()
     if path is None:
         return {"ok": False, "message": t("pi5_headless.cmdline_missing", "cmdline.txt wurde nicht gefunden.")}
 
     try:
+        old_cmdline = _read_boot_cmdline(path)
+        parts = old_cmdline.split()
         state = _load_pi5_headless_state()
+        token = _pi5_headless_token()
+        known_tokens = _pi5_headless_known_tokens()
+
         changed = False
-
-        if is_pi5:
-            old_cmdline = _read_boot_cmdline(path)
-            parts = old_cmdline.split()
-            token = _pi5_headless_token()
-            known_tokens = _pi5_headless_known_tokens()
-
-            if enable:
-                new_parts = [part for part in parts if part not in known_tokens]
-                if token not in new_parts:
-                    new_parts.append(token)
-                new_cmdline = " ".join(new_parts)
-                if new_cmdline != old_cmdline:
-                    if not state.get("backup_cmdline"):
-                        state["backup_cmdline"] = old_cmdline
-                    _write_boot_cmdline(path, new_cmdline)
-                    changed = True
-                state["token"] = token
-                state["cmdline_path"] = str(path)
-                state["resolution"] = PI5_HEADLESS_RESOLUTION
-            else:
-                new_parts = [part for part in parts if part not in known_tokens]
-                new_cmdline = " ".join(new_parts)
-                if new_cmdline != old_cmdline:
-                    _write_boot_cmdline(path, new_cmdline)
-                    changed = True
-
-        raspi_msg = ""
-        # Pi 5 disable: raspi-config B2 absichtlich NICHT aufrufen — Pi 5 läuft als reiner Web-Server
-        # ohne Desktop-Environment; B2 (Desktop-Autologin) würde den Boot brechen.
-        # Pi 4 disable: B2 setzen, damit Kiosk-/Monitor-Betrieb funktioniert.
-        should_raspi_config = enable or is_pi4
-        raspi_config = shutil.which("raspi-config") or "/usr/bin/raspi-config"
-        if should_raspi_config and (Path(raspi_config).exists() or shutil.which("raspi-config")):
-            try:
-                boot_target = "B4" if enable else "B2"
-                result = _run_root_command([raspi_config, "nonint", "do_boot_behaviour", boot_target], timeout=20.0)
-                if result.returncode != 0:
-                    raspi_msg = ((result.stderr or "") + " " + (result.stdout or "")).strip()
-                else:
-                    changed = True
-            except Exception as exc:
-                raspi_msg = str(exc)
-
-        usb_fix_msg = ""
-        if is_pi4 and not enable:
-            usb_applied = _apply_pi4_usb_fixes()
-            autologin_applied = _apply_pi4_monitor_autologin()
-            fixes_all = ", ".join(filter(None, [usb_applied, autologin_applied]))
-            if fixes_all:
-                usb_fix_msg = " " + t("pi4_monitor.usb_fixes_applied", "USB-Optimierungen gesetzt ({fixes}).", fixes=fixes_all)
-
-        pi_label = "Raspberry Pi 5" if is_pi5 else "Raspberry Pi 4"
         if enable:
-            msg = t("pi5_headless.enabled_msg", "Headless für {pi} wurde eingeschaltet. Bitte Raspberry neu starten und dann ohne Monitor testen.", pi=pi_label)
-        else:
-            msg = t("pi5_headless.disabled_msg", "Monitor-Modus für {pi} wurde eingeschaltet. Bitte Raspberry neu starten.", pi=pi_label)
-            msg += usb_fix_msg
-        if raspi_msg:
-            msg += " " + t("pi5_headless.autologin_warning", "Hinweis: Desktop-Autologin konnte nicht sicher über raspi-config gesetzt werden: {error}", error=raspi_msg)
+            new_parts = [part for part in parts if part not in known_tokens]
+            if token not in new_parts:
+                new_parts.append(token)
+            new_cmdline = " ".join(new_parts)
+            if new_cmdline != old_cmdline:
+                if not state.get("backup_cmdline"):
+                    state["backup_cmdline"] = old_cmdline
+                _write_boot_cmdline(path, new_cmdline)
+                changed = True
 
+            raspi_msg = ""
+            raspi_config = shutil.which("raspi-config") or "/usr/bin/raspi-config"
+            if Path(raspi_config).exists() or shutil.which("raspi-config"):
+                try:
+                    result = _run_root_command([raspi_config, "nonint", "do_boot_behaviour", "B4"], timeout=20.0)
+                    if result.returncode != 0:
+                        raspi_msg = ((result.stderr or "") + " " + (result.stdout or "")).strip()
+                except Exception as exc:
+                    raspi_msg = str(exc)
+
+            msg = t("pi5_headless.enabled_msg", "Headless für Raspberry Pi 5 wurde eingeschaltet. Bitte Raspberry neu starten und dann ohne Monitor testen.")
+            if raspi_msg:
+                msg += " " + t("pi5_headless.autologin_warning", "Hinweis: Desktop-Autologin konnte nicht sicher über raspi-config gesetzt werden: {error}", error=raspi_msg)
+            state.update({
+                "enabled": True,
+                "pending_reboot": True,
+                "token": token,
+                "cmdline_path": str(path),
+                "resolution": PI5_HEADLESS_RESOLUTION,
+                "changed_ts": time.time(),
+                "message": msg,
+            })
+            _save_pi5_headless_state(state)
+            return {"ok": True, "changed": changed, "needs_reboot": True, "message": msg, "headless_info": get_pi5_headless_info()}
+
+        # Ausschalten: nur die vom Webpanel gesetzten Headless-Tokens entfernen.
+        new_parts = [part for part in parts if part not in known_tokens]
+        new_cmdline = " ".join(new_parts)
+        if new_cmdline != old_cmdline:
+            _write_boot_cmdline(path, new_cmdline)
+            changed = True
+
+        msg = t("pi5_headless.disabled_msg", "Headless für Raspberry Pi 5 wurde ausgeschaltet. Bitte Raspberry neu starten. Desktop-Autologin bleibt unverändert, damit das Image sicher weiter startet.")
         state.update({
-            "enabled": enable,
+            "enabled": False,
             "pending_reboot": True,
+            "cmdline_path": str(path),
             "changed_ts": time.time(),
             "message": msg,
         })
