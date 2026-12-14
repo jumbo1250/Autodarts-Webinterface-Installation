@@ -3116,6 +3116,57 @@ def get_pi5_headless_info() -> dict:
     }
 
 
+def _ensure_autodarts_display_user() -> tuple[str, str]:
+    """Prüft ob 'Autodarts' existiert, legt ihn sonst als Alias auf UID-1000-User an."""
+    username = "Autodarts"
+    try:
+        pwd.getpwnam(username)
+        return username, ""
+    except KeyError:
+        pass
+    try:
+        base = pwd.getpwuid(1000)
+        # Alias-User: gleiche UID/GID/Home wie UID-1000-User, eigenes Passwort
+        subprocess.run(
+            ["useradd", "-o", "-u", str(base.pw_uid), "-g", str(base.pw_gid),
+             "-d", base.pw_dir, "-s", "/bin/bash", username],
+            check=True, capture_output=True
+        )
+        subprocess.run(["chpasswd"], input=f"{username}:Autodarts1234",
+                       text=True, check=True, capture_output=True)
+        return username, f"Alias-User '{username}' angelegt (→ {base.pw_name})"
+    except Exception as exc:
+        try:
+            fallback = pwd.getpwuid(1000).pw_name
+            return fallback, f"Alias konnte nicht angelegt werden, verwende '{fallback}'"
+        except Exception:
+            return AUTODARTS_USER, ""
+
+
+def _apply_pi4_monitor_autologin() -> str:
+    """Setzt graphical.target + lightdm autologin für Pi 4 Monitor-Betrieb."""
+    msgs = []
+    try:
+        _run_root_command(["systemctl", "set-default", "graphical.target"], timeout=10.0)
+        msgs.append("graphical.target")
+    except Exception as exc:
+        msgs.append(f"graphical.target Fehler: {exc}")
+    try:
+        desktop_user, user_msg = _ensure_autodarts_display_user()
+        if user_msg:
+            msgs.append(user_msg)
+        conf_dir = Path("/etc/lightdm/lightdm.conf.d")
+        conf_dir.mkdir(parents=True, exist_ok=True)
+        (conf_dir / "autodarts-autologin.conf").write_text(
+            f"[Seat:*]\nautologin-user={desktop_user}\nautologin-user-timeout=0\n",
+            encoding="utf-8"
+        )
+        msgs.append(f"lightdm autologin ({desktop_user})")
+    except Exception as exc:
+        msgs.append(f"lightdm Fehler: {exc}")
+    return ", ".join(msgs)
+
+
 def _apply_pi4_usb_fixes() -> str:
     """Setzt usbcore.autosuspend=-1 (cmdline.txt) + usb_max_current_enable=1 (config.txt) für Pi 4 Monitor-Betrieb."""
     msgs = []
@@ -3201,8 +3252,10 @@ def apply_pi5_headless_mode(enable: bool) -> dict:
         usb_fix_msg = ""
         if is_pi4 and not enable:
             usb_applied = _apply_pi4_usb_fixes()
-            if usb_applied:
-                usb_fix_msg = " " + t("pi4_monitor.usb_fixes_applied", "USB-Optimierungen gesetzt ({fixes}).", fixes=usb_applied)
+            autologin_applied = _apply_pi4_monitor_autologin()
+            fixes_all = ", ".join(filter(None, [usb_applied, autologin_applied]))
+            if fixes_all:
+                usb_fix_msg = " " + t("pi4_monitor.usb_fixes_applied", "USB-Optimierungen gesetzt ({fixes}).", fixes=fixes_all)
 
         pi_label = "Raspberry Pi 5" if is_pi5 else "Raspberry Pi 4"
         if enable:
