@@ -323,6 +323,8 @@
     "common.not_available": "not available",
     "led.band_label": "LED strip",
     "led.checking": "Checking…",
+    "led.host_placeholder": "— no hostname —",
+    "led.host_display_title": "DNS name / address of this controller (editable below in the admin area)",
     "admin.ufw_state_active": "active",
     "admin.ufw_state_inactive": "inactive",
     "admin.ufw_state_installing": "installation running…",

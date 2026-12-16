@@ -782,7 +782,17 @@ Provided "as is", without warranty.
             <div style="border:1px solid #333; border-radius:12px; padding:12px 14px; margin:10px 0;">
               <input type="hidden" id="wled_host_{{ b.slot }}" value="{% if b.slot == 1 %}{{ wled_hosts[0] }}{% elif b.slot == 2 %}{{ wled_hosts[1] }}{% elif b.slot == 3 %}{{ wled_hosts[2] }}{% endif %}">
               <div style="display:flex; gap:12px; flex-wrap:wrap; align-items:center; justify-content:space-between;">
-                <div style="font-weight:700;"><span data-key="led.band_label">LED Band</span> {{ b.slot }}</div>
+                <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+                  <span style="font-weight:700;"><span data-key="led.band_label">LED Band</span> {{ b.slot }}</span>
+                  <input type="text" readonly tabindex="-1"
+                         id="wled_host_display_{{ b.slot }}"
+                         value="{{ wled_hosts[b.slot - 1] }}"
+                         data-placeholder-key="led.host_placeholder"
+                         placeholder="— kein Hostname —"
+                         data-title-key="led.host_display_title"
+                         title="DNS-Name / Adresse dieses Controllers (unten im Admin-Bereich änderbar)"
+                         style="background:#1b2740; color:var(--text,#e8eefc); border:1px solid #333; border-radius:8px; padding:6px 10px; font-size:0.9rem; min-width:160px; max-width:240px; cursor:not-allowed; opacity:0.85;">
+                </div>
 
                 <div style="display:flex; align-items:center; gap:12px;">
                   <label style="display:flex; align-items:center; gap:8px; margin:0;">
