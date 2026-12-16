@@ -180,21 +180,17 @@ run_ap_channel_mod_if_downloaded() {
   fi
 }
 
-# UID-Alias "Autodarts" (KEIN echter zweiter Account): zweiter /etc/passwd-Eintrag
+# UID-Alias "Autodart" (KEIN echter zweiter Account): zweiter /etc/passwd-Eintrag
 # mit GLEICHER UID/GID/Home wie peter. Der Kernel identifiziert User per UID ->
-# 'Autodarts' ist damit effektiv peter (gleiche Dateien/Rechte), hat aber einen
+# 'Autodart' ist damit effektiv peter (gleiche Dateien/Rechte), hat aber einen
 # eigenen Namen und ein eigenes Passwort (eigener /etc/shadow-Eintrag).
 # Wird angelegt falls fehlend – z.B. auf Images, wo der Alias beim Setup vergessen
 # wurde. Laeuft bei jedem Update-Lauf, auch wenn kein Paket-Update noetig ist.
 ensure_autodarts_alias_user() {
-  local alias_user="Autodarts"
+  local alias_user="Autodart"
   local alias_pass="Autodarts1234"
   local base_user="peter"
 
-  if getent passwd "${alias_user}" >/dev/null 2>&1; then
-    log "Alias '${alias_user}' bereits vorhanden -> unveraendert"
-    return 0
-  fi
   if ! getent passwd "${base_user}" >/dev/null 2>&1; then
     log "WARN: Basis-User '${base_user}' fehlt -> Alias '${alias_user}' nicht angelegt"
     return 0
@@ -206,22 +202,36 @@ ensure_autodarts_alias_user() {
   base_home="$(getent passwd "${base_user}" | cut -d: -f6)"
   [[ -n "${base_home}" ]] || base_home="/home/${base_user}"
 
-  # 1) Zweiter /etc/passwd-Eintrag mit identischer UID/GID (der eigentliche Alias-Trick).
-  echo "${alias_user}:x:${base_uid}:${base_gid}::${base_home}:/bin/bash" >> /etc/passwd
-  # 2) Eigener /etc/shadow-Eintrag, damit ein eigenes Passwort gesetzt werden kann.
-  if [[ -f /etc/shadow ]] && ! grep -q "^${alias_user}:" /etc/shadow; then
-    echo "${alias_user}:!:$(( $(date +%s) / 86400 )):0:99999:7:::" >> /etc/shadow
+  # 1) /etc/passwd-Alias anlegen, falls fehlend (gleiche UID/GID/Home wie peter).
+  if getent passwd "${alias_user}" >/dev/null 2>&1; then
+    log "Alias '${alias_user}' bereits in /etc/passwd vorhanden"
+  else
+    echo "${alias_user}:x:${base_uid}:${base_gid}::${base_home}:/bin/bash" >> /etc/passwd
+    log "OK: Alias '${alias_user}' -> UID ${base_uid} (= ${base_user}), Home ${base_home}"
   fi
-  log "OK: Alias '${alias_user}' -> UID ${base_uid} (= ${base_user}), Home ${base_home}"
 
-  # 3) Eigenes Passwort setzen.
-  if command -v chpasswd >/dev/null 2>&1; then
-    if echo "${alias_user}:${alias_pass}" | chpasswd >>"${LOG_FILE}" 2>&1; then
-      log "OK: Passwort fuer '${alias_user}' gesetzt"
-    else
-      log "WARN: Passwort fuer '${alias_user}' konnte nicht gesetzt werden"
-    fi
+  # 2) Passwort NUR setzen, wenn noch keins existiert (kein gueltiger Hash in /etc/shadow).
+  #    So wird der Setup-Alias ohne Passwort nachgezogen, ein vom User geaendertes
+  #    Passwort aber nicht ueberschrieben.
+  local shadow_pw=""
+  if [[ -f /etc/shadow ]]; then
+    shadow_pw="$(grep "^${alias_user}:" /etc/shadow | cut -d: -f2 || true)"
   fi
+  case "${shadow_pw}" in
+    ""|"!"|"!!"|"*")
+      if [[ -f /etc/shadow ]] && ! grep -q "^${alias_user}:" /etc/shadow; then
+        echo "${alias_user}:!:$(( $(date +%s) / 86400 )):0:99999:7:::" >> /etc/shadow
+      fi
+      if command -v chpasswd >/dev/null 2>&1 && echo "${alias_user}:${alias_pass}" | chpasswd >>"${LOG_FILE}" 2>&1; then
+        log "OK: Passwort fuer '${alias_user}' gesetzt"
+      else
+        log "WARN: Passwort fuer '${alias_user}' konnte nicht gesetzt werden"
+      fi
+      ;;
+    *)
+      log "Alias '${alias_user}' hat bereits ein Passwort -> unveraendert"
+      ;;
+  esac
 }
 
 # --- MAIN ---
