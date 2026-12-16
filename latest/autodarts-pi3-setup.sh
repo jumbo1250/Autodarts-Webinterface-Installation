@@ -19,7 +19,7 @@ AUTODARTS_USER="peter"          # Pi-Benutzer (muss bereits existieren)
 HOSTNAME_NEW="AutodartsServer"  # Hostname des Pi
 
 AP_SSID="Autodartsinstall1"     # WLAN-Name des Autodarts-AccessPoints
-AP_PASSWORD="autodarts1234"     # WPA2-Passwort des APs (mindestens 8 Zeichen)
+AP_PASSWORD="Autodarts1234"     # WPA2-Passwort des APs (mindestens 8 Zeichen)
 AP_IP="10.77.0.1"               # IP des Pi im AP-Netz (Gateway für Clients)
 AP_CHANNEL="1"                  # Startkanal (wird automatisch angepasst)
 AP_CONN="Autodarts-AP"          # NM-Verbindungsname (nicht ändern)
@@ -278,6 +278,27 @@ EOF
 ok "autodarts-web.service angelegt (Port 80, root)"
 
 # =============================================================================
+# 14b – gpio-autodarts-button.service anlegen
+#       GPIO-Zugriff erfordert root
+# =============================================================================
+step "gpio-autodarts-button.service anlegen"
+cat > /etc/systemd/system/gpio-autodarts-button.service <<EOF
+[Unit]
+Description=GPIO Button for Autodarts (Restart / Shutdown / AP-Toggle)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 ${BIN_DIR}/autodarts-button-led.py
+Restart=always
+
+[Install]
+WantedBy=multi-user.target
+EOF
+ok "gpio-autodarts-button.service angelegt"
+
+# =============================================================================
 # 15 – Webpanel von GitHub installieren
 # =============================================================================
 step "Webpanel-Installer laden und ausführen (FORCE=1)"
@@ -304,7 +325,7 @@ curl -fsSL "${REPO_RAW}/autodarts-webpanel-update-runner.sh" -o "${RUNNER}" 2>/d
 # =============================================================================
 step "Dienste aktivieren"
 systemctl daemon-reload
-systemctl enable webpanel_AP.service autodarts-web.service
+systemctl enable webpanel_AP.service autodarts-web.service gpio-autodarts-button.service
 
 # webpanel_AP jetzt starten versuchen (wird vor Reboot ggf. fehlschlagen
 # weil wlan_ap noch nicht umbenannt ist – das ist normal)
@@ -316,6 +337,11 @@ systemctl start webpanel_AP.service 2>/dev/null && \
 systemctl start autodarts-web.service 2>/dev/null && \
   ok "autodarts-web.service gestartet" || \
   warn "autodarts-web.service konnte nicht starten – prüfe nach Reboot"
+
+# gpio-autodarts-button.service starten
+systemctl start gpio-autodarts-button.service 2>/dev/null && \
+  ok "gpio-autodarts-button.service gestartet" || \
+  warn "gpio-autodarts-button.service konnte nicht starten – GPIO verfügbar?"
 
 # =============================================================================
 # 17 – Abschluss
