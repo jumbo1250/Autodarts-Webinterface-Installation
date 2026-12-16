@@ -79,6 +79,6 @@ Pi (10.77.0.1)
 |-----|------|
 | AP SSID | `Autodartsinstall1` |
 | AP Passwort | `Autodarts1234` |
-| Linux User | `Autodarts` / `peter` |
+| Linux User | `Autodart` / `peter` |
 | Linux Passwort | `Autodarts1234` |
 | Webpanel URL (AP) | http://10.77.0.1 |

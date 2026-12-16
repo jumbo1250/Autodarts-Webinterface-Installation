@@ -54,9 +54,9 @@ is_pi5_model()  # "Raspberry Pi 5" in /proc/device-tree/model
 ```
 Kann False sein (Pi 3/4, unbekannte Hardware) → Code muss das behandeln. `is_pi4_model` gibt es nicht mehr.
 
-## Alias-User "Autodarts"
+## Alias-User "Autodart"
 
-Existiert auf bestehenden Systemen als `/etc/passwd`-Eintrag mit UID 1000 (gleich wie `peter`), gleiche Home `/home/peter`. Wird bei Bedarf automatisch angelegt falls fehlend (`useradd -o`).
+Heißt **`Autodart`** (ohne „s"!), Passwort `Autodarts1234`. Reiner **UID-Alias**: zweiter `/etc/passwd`-Eintrag mit UID 1000 (gleich wie `peter`), gleiche Home `/home/peter` – KEIN echter Account (kein `useradd`). Der Kernel identifiziert User per UID → `Autodart` ist effektiv `peter`, hat aber eigenen Namen + eigenes Passwort (eigener `/etc/shadow`-Eintrag). Der Updater (`autodarts-webpanel-update.sh` → `ensure_autodarts_alias_user()`) legt ihn bei Bedarf an und setzt das Passwort nur, falls noch keins existiert.
 
 ## USB auf Pi 4 mit 3 Kameras
 

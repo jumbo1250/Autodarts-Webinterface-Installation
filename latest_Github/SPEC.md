@@ -63,9 +63,9 @@ Kein MAC-Matching nötig – gilt für alle Pi-Modelle.
 | User | UID | Home | Zweck |
 |------|-----|------|-------|
 | `peter` | 1000 | /home/peter | Haupt-Linux-User |
-| `Autodarts` | 1000 | /home/peter | Alias-User, gleiches Home + UID |
+| `Autodart` | 1000 | /home/peter | Alias-User (eigenes Passwort), gleiches Home + UID |
 
-`Autodarts` wird bei Bedarf (Pi‑5 Display-Modus) automatisch angelegt falls nicht vorhanden.
+`Autodart` (ohne „s", Passwort `Autodarts1234`) wird vom Updater automatisch angelegt falls nicht vorhanden – reiner UID-Alias auf `peter`.
 
 ## Pi-Modell-Erkennung
 
