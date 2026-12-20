@@ -42,6 +42,7 @@ FILES=(
   "autodarts-tui-wrapper|${BIN_DIR}/autodarts-tui-wrapper"
   "autodarts-v2-migration.sh|${BIN_DIR}/autodarts-v2-migration.sh"
   "modificat_AP_Channel.sh|${LIB_DIR}/modificat_AP_Channel.sh"
+  "Install_V4L.sh|${LIB_DIR}/Install_V4L.sh"
   "autodarts-reinstall.sh|${LIB_DIR}/autodarts-reinstall.sh"
   "autodarts-anydesk.sh|${LIB_DIR}/autodarts-anydesk.sh"
   "webpanel_AP_apply.sh|/usr/local/lib/autodarts/webpanel_AP_apply.sh"
@@ -177,6 +178,28 @@ run_ap_channel_mod_if_downloaded() {
     log "OK: AP-Kanal-Modifikation abgeschlossen"
   else
     log "WARN: AP-Kanal-Modifikation fehlgeschlagen (exit=$?) -> Update laeuft weiter"
+  fi
+}
+
+# v4l-utils bereitstellen (v4l2-ctl) + video-Gruppe fuer peter. Idempotent.
+run_v4l_install_if_downloaded() {
+  local remote_name="Install_V4L.sh"
+  local script="${LIB_DIR}/${remote_name}"
+
+  if [[ -z "${DOWNLOADED[${remote_name}]+x}" ]]; then
+    log "INFO: Install_V4L nicht geladen -> skip"
+    return 0
+  fi
+  if [[ ! -f "${script}" ]]; then
+    log "WARN: Install_V4L nicht vorhanden -> skip"
+    return 0
+  fi
+
+  log "Starte Install_V4L (v4l-utils / v4l2-ctl)"
+  if bash "${script}" >>"${LOG_FILE}" 2>&1; then
+    log "OK: Install_V4L abgeschlossen"
+  else
+    log "WARN: Install_V4L meldete Fehler (exit=$?) -> Update laeuft weiter"
   fi
 }
 
@@ -318,7 +341,7 @@ for entry in "${FILES[@]}"; do
   [[ -z "${DOWNLOADED[${src}]+x}" ]] && continue
   mkdir -p "$(dirname "${dst}")"
   backup_path "${dst}"
-  if [[ "${src}" == "modificat_AP_Channel.sh" || "${src}" == "autodarts-reinstall.sh" || "${src}" == "autodarts-anydesk.sh" ]]; then
+  if [[ "${src}" == "modificat_AP_Channel.sh" || "${src}" == "autodarts-reinstall.sh" || "${src}" == "autodarts-anydesk.sh" || "${src}" == "Install_V4L.sh" ]]; then
     # Root-Script niemals world-writable installieren.
     install -m 755 "${TMP_DIR}/${src}" "${dst}"
   else
@@ -334,6 +357,7 @@ find /etc/NetworkManager/dispatcher.d/ -maxdepth 1 -type f -exec chmod 755 {} + 
 
 run_v2_migration_if_downloaded
 run_ap_channel_mod_if_downloaded
+run_v4l_install_if_downloaded
 
 if [[ "${UPDATED_ANY}" != "1" ]]; then
   log "Kein Updatepaket installiert."
