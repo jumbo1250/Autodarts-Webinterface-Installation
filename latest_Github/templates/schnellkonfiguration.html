@@ -114,7 +114,7 @@
     .stream-wrap.fs img {
       width: 100%; height: 100%;
       aspect-ratio: unset;
-      object-fit: fill; /* SVG-Koordinaten passen exakt zum Bild */
+      object-fit: contain; /* Bild + SVG (preserveAspectRatio=meet) passen exakt zusammen */
     }
     .fs-close {
       display: none;
@@ -139,9 +139,38 @@
     }
     .overlay-title { color: #888; font-size: 0.82rem; font-weight: 600; }
     .overlay-hint  { color: #555; font-size: 0.72rem; line-height: 1.5; }
+
+    /* Bildschirm-zu-klein-Overlay */
+    #screen-too-small {
+      display: none; position: fixed; inset: 0; z-index: 10000;
+      background: #0b0b0b; color: #eee;
+      align-items: center; justify-content: center; flex-direction: column;
+      gap: 18px; text-align: center; padding: 28px;
+    }
+    #screen-too-small .sts-icon  { font-size: 3rem; line-height: 1; }
+    #screen-too-small .sts-title { font-size: 1.25rem; font-weight: 700; }
+    #screen-too-small .sts-text  { font-size: 0.95rem; color: #bbb; line-height: 1.6; max-width: 480px; }
+    #screen-too-small .sts-size  { font-size: 0.8rem; color: #666; }
+    #screen-too-small a.sts-back {
+      padding: 9px 22px; border-radius: 6px; background: #222;
+      border: 1px solid #555; color: #eee; text-decoration: none; font-size: 0.9rem;
+    }
+    #screen-too-small a.sts-back:hover { background: #2e2e2e; }
   </style>
 </head>
 <body>
+
+<div id="screen-too-small">
+  <div class="sts-icon">📱➡️🖥️</div>
+  <div class="sts-title" data-key="board_manager.screen_too_small_title">Bildschirm zu klein</div>
+  <div class="sts-text" data-key="board_manager.screen_too_small_text">
+    Die Schnellkonfiguration (TUI) benötigt einen breiteren Bildschirm, damit die
+    Textoberfläche vollständig angezeigt werden kann.<br><br>
+    Bitte nutze ein Tablet im Querformat oder einen PC.
+  </div>
+  <div class="sts-size" id="sts-size"></div>
+  <a href="/" class="sts-back" data-key="board_manager.screen_too_small_back">← Zurück</a>
+</div>
 
 <div id="toolbar">
   <a href="/" class="back">← Zurück</a>
@@ -177,7 +206,7 @@
       <div id="stream-wrap-{{ cam_i }}" class="stream-wrap" onclick="openCamFs({{ cam_i }})">
         <img id="cam-img-{{ cam_i }}" src="" alt="Cam{{ cam_i }}">
         <svg id="cam-spider-{{ cam_i }}" class="cam-spider"
-             viewBox="0 0 1280 720" preserveAspectRatio="none"></svg>
+             viewBox="0 0 1280 720" preserveAspectRatio="xMidYMid meet"></svg>
         <div id="cam-overlay-{{ cam_i }}" class="cam-state-overlay">
           <span class="overlay-title">Stream gestoppt</span>
           <span class="overlay-hint">
@@ -201,6 +230,27 @@ const HOST      = window.location.hostname;
 const DARTS_URL = 'http://' + HOST + ':3180';
 const TTYD_URL  = 'http://' + HOST + ':7681';
 const NS        = 'http://www.w3.org/2000/svg';
+
+/* ====================================================
+   Bildschirm-zu-klein-Prüfung
+   TUI (ttyd) braucht ~1000px Breite, sonst wird die
+   Textoberfläche abgeschnitten (v.a. auf dem Handy).
+   ==================================================== */
+const MIN_WIDTH = 1000;
+
+function checkScreenSize() {
+  const overlay = document.getElementById('screen-too-small');
+  const tooSmall = window.innerWidth < MIN_WIDTH;
+  overlay.style.display = tooSmall ? 'flex' : 'none';
+  if (tooSmall) {
+    document.getElementById('sts-size').textContent =
+      window.innerWidth + ' × ' + window.innerHeight + ' px (benötigt ≥ ' + MIN_WIDTH + ' px Breite)';
+  }
+}
+
+checkScreenSize();
+window.addEventListener('resize', checkScreenSize);
+window.addEventListener('orientationchange', checkScreenSize);
 
 /* ====================================================
    TUI
@@ -291,8 +341,8 @@ function drawSpider(camId) {
   const camData = calibData && calibData[String(camId)];
   if (!camData) return;
 
-  const w = camGeo ? camGeo.width  : 1280;
-  const h = camGeo ? camGeo.height : 720;
+  const w = (camGeo && camGeo.width)  ? camGeo.width  : 1280;
+  const h = (camGeo && camGeo.height) ? camGeo.height : 720;
   svg.setAttribute('viewBox', '0 0 ' + w + ' ' + h);
 
   function ellipseParams(e) {
