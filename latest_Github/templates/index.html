@@ -85,6 +85,7 @@ Provided "as is", without warranty.
               onsubmit="if (this.dataset.ajaxReady !== '1') return confirm(this.getAttribute('data-confirm') || 'Webpanel jetzt aktualisieren?\nHinweis: Der Webpanel-Service startet danach neu.');">
           <button id="webpanelUpdateBtn" type="submit" class="btn btn-primary"><span data-key="quick_admin.webpanel_update_btn">Webpanel updaten</span></button>
         </form>
+        <button id="webpanelUpdateResetBtn" type="button" class="btn" style="display:none; border-color:#c55; color:#f3a6a6;" title="Update hängt fest – Status zurücksetzen"><span data-key="quick_admin.webpanel_update_reset_btn">⚠ Update-Status zurücksetzen</span></button>
         <button id="adUpdateBtn" type="button" class="btn btn-primary" onclick="startAdUpdate()"><span data-key="quick_admin.autodarts_update_btn">Autodarts updaten</span></button>
       </div>
       <div class="hint" style="margin-top:8px;">
@@ -1403,6 +1404,7 @@ cp /var/log/pi_monitor_test_README.txt ~/
       api_extensions_v2_auth_reset: "{{ url_for('api_extensions_v2_auth_reset') }}",
       api_webpanel_update: "{{ url_for('api_webpanel_update_start') }}",
       api_webpanel_update_status: "{{ url_for('api_webpanel_update_status') }}",
+      api_webpanel_update_reset: "{{ url_for('api_webpanel_update_reset') }}",
       api_autodarts_update: "{{ url_for('api_autodarts_update_start') }}",
       api_autodarts_update_status: "{{ url_for('api_autodarts_update_status') }}",
       api_autodarts_autoupdate: "{{ url_for('api_autodarts_autoupdate_toggle') }}",

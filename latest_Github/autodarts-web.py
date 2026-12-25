@@ -6557,12 +6557,78 @@ def admin_webpanel_check():
     return redirect(url_for("index", admin="1", adminmsg=msg, adminok=ok) + "#admin_details")
 
 
+# Pfade + Schwelle für die Erkennung eines verwaisten Update-Locks
+# (z. B. nach Stromausfall mitten im Update). Siehe webpanel_update_is_stale().
+WEBPANEL_UPDATE_LOCK = "/var/lib/autodarts/webpanel-update.lock"
+WEBPANEL_UPDATE_RC   = "/var/lib/autodarts/webpanel-update.rc"
+WEBPANEL_UPDATE_STALE_AFTER = 900  # 15 Minuten
+
+
+def _webpanel_update_lock_info() -> dict:
+    try:
+        with open(WEBPANEL_UPDATE_LOCK, "r", encoding="utf-8") as f:
+            return json.load(f) or {}
+    except Exception:
+        return {}
+
+
+def webpanel_update_is_stale() -> bool:
+    """True, wenn ein Update-Lock existiert, aber offensichtlich verwaist ist:
+    die systemd-Unit läuft nicht mehr UND der Lock ist älter als 15 Minuten.
+
+    Fängt den Fall ab, dass ein Update hart abgebrochen wurde (z. B. Stromausfall)
+    und das Panel danach dauerhaft 'Update läuft' anzeigt. Wird genutzt, um einen
+    sonst versteckten 'Reset'-Button einzublenden.
+    """
+    if not webpanel_update_is_running():
+        return False
+    info = _webpanel_update_lock_info()
+    unit = str(info.get("unit") or "").strip()
+    if unit and _systemd_unit_state(unit) == "running":
+        return False  # Update läuft wirklich noch
+    ts = int(info.get("ts") or 0)
+    if ts and (time.time() - ts) < WEBPANEL_UPDATE_STALE_AFTER:
+        return False  # noch zu frisch — evtl. gerade erst gestartet
+    return True
+
+
+@app.route("/api/webpanel/update-reset", methods=["POST"])
+def api_webpanel_update_reset():
+    """Entfernt einen verwaisten Update-Lock + State, damit der Update-Button
+    wieder frei wird. Sicherheits-Check: nur wenn die Unit wirklich nicht mehr
+    läuft — so wird nie in ein echtes, laufendes Update hineingegrätscht."""
+    info = _webpanel_update_lock_info()
+    unit = str(info.get("unit") or "").strip()
+    if unit and _systemd_unit_state(unit) == "running":
+        return jsonify({
+            "ok": False,
+            "running": True,
+            "message": t("webpanel.reset_still_running", "Es läuft noch ein Update. Reset ist nicht möglich."),
+        }), 409
+
+    removed = []
+    for p in (WEBPANEL_UPDATE_LOCK, WEBPANEL_UPDATE_RC, WEBPANEL_UPDATE_STATE):
+        try:
+            if os.path.exists(p):
+                os.remove(p)
+                removed.append(os.path.basename(p))
+        except Exception:
+            pass
+
+    return jsonify({
+        "ok": True,
+        "removed": removed,
+        "message": t("webpanel.reset_done", "Update-Status zurückgesetzt. Du kannst das Update jetzt erneut starten."),
+    })
+
+
 @app.route("/api/webpanel/update-status", methods=["GET"])
 def api_webpanel_update_status():
     installed = get_webpanel_version()
     check = load_webpanel_update_check()
     latest = str(check.get("latest") or "").strip() or None
     running = webpanel_update_is_running()
+    stale = webpanel_update_is_stale() if running else False
     result_code = webpanel_update_result_code()
     update_available = bool(installed and latest and installed != latest)
 
@@ -6578,6 +6644,7 @@ def api_webpanel_update_status():
         "installed": installed,
         "latest": latest,
         "running": running,
+        "stale": stale,
         "result_code": result_code,
         "update_available": update_available,
     })

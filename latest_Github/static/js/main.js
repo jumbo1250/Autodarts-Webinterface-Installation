@@ -73,6 +73,8 @@ function initWebpanelUpdateUi(appUrls) {
   const latestEl = document.getElementById('webpanelLatestVersion');
   const startUrl = appUrls.api_webpanel_update;
   const statusUrl = appUrls.api_webpanel_update_status;
+  const resetBtn = document.getElementById('webpanelUpdateResetBtn');
+  const resetUrl = appUrls.api_webpanel_update_reset;
 
   if (!form || !btn || !startUrl || !statusUrl) return;
 
@@ -99,6 +101,16 @@ function initWebpanelUpdateUi(appUrls) {
     btn.classList.add('btn-disabled');
     btn.innerHTML = '<span>' + tr('quick_admin.webpanel_update_running', 'Update läuft…') + '</span>';
     showStatus(tr('quick_admin.webpanel_update_progress', 'Update wird installiert. Das Webpanel startet dabei kurz neu…'), false);
+  }
+
+  // Reset-Button nur zeigen, wenn der Server ein verwaistes Update meldet (stale).
+  function updateResetVisibility(data) {
+    if (!resetBtn || !resetUrl) return;
+    resetBtn.style.display = (data && data.stale) ? 'inline-block' : 'none';
+    if (data && data.stale) {
+      showStatus(tr('quick_admin.webpanel_update_stale',
+        'Das letzte Update scheint abgebrochen worden zu sein (z. B. durch Stromausfall). Mit „Update-Status zurücksetzen" wieder freigeben.'), true);
+    }
   }
 
   function setCurrentUi(installed, latest) {
@@ -161,7 +173,9 @@ function initWebpanelUpdateUi(appUrls) {
 
       if (data.running) {
         setRunningUi();
+        updateResetVisibility(data);
       } else {
+        if (resetBtn) resetBtn.style.display = 'none';
         showStatus(tr('quick_admin.webpanel_update_reconnect', 'Webpanel startet neu… Verbindung wird wiederhergestellt.'), false);
       }
     } catch (e) {
@@ -193,6 +207,7 @@ function initWebpanelUpdateUi(appUrls) {
       .then((r) => r.ok ? r.json() : null)
       .then((data) => {
         if (!data || data.running !== true || polling) return;
+        updateResetVisibility(data);
         polling = true;
         setRunningUi();
         pollStatus();
@@ -248,6 +263,40 @@ function initWebpanelUpdateUi(appUrls) {
 
     pollStatus();
   });
+
+  // Reset eines verwaisten Update-Locks (Button ist normalerweise versteckt,
+  // erscheint nur bei data.stale === true).
+  if (resetBtn && resetUrl) {
+    resetBtn.addEventListener('click', async () => {
+      const confirmText = tr('confirm.webpanel_update_reset',
+        'Update-Status wirklich zurücksetzen?\nNur verwenden, wenn ein Update hängen geblieben ist.');
+      if (!window.confirm(confirmText)) return;
+
+      resetBtn.disabled = true;
+      resetBtn.classList.add('btn-disabled');
+      try {
+        const r = await fetch(resetUrl, {
+          method: 'POST',
+          cache: 'no-store',
+          headers: { 'X-Requested-With': 'fetch' }
+        });
+        const data = await r.json().catch(() => ({}));
+        if (!r.ok || !data.ok) {
+          resetBtn.disabled = false;
+          resetBtn.classList.remove('btn-disabled');
+          showStatus(data.message || tr('quick_admin.webpanel_update_reset_failed', 'Reset nicht möglich.'), true);
+          return;
+        }
+        // Erfolg → Seite neu laden, Button ist danach wieder frei.
+        showStatus(data.message || tr('quick_admin.webpanel_update_reset_done', 'Zurückgesetzt. Seite wird neu geladen…'), false);
+        setTimeout(() => window.location.reload(), 900);
+      } catch (e) {
+        resetBtn.disabled = false;
+        resetBtn.classList.remove('btn-disabled');
+        showStatus(tr('quick_admin.webpanel_update_reset_failed', 'Reset nicht möglich.'), true);
+      }
+    });
+  }
 }
 
 
