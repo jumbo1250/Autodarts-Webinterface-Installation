@@ -86,17 +86,56 @@ else
   exit 1
 fi
 
-# ─── 4) v2-Migration: User-Service, autodarts-tui.service, ttyd, linger ──────
+# ─── 4) v2-Migration: TUI-Service, ttyd, linger ──────────────────────────────
 if [[ -x "${V2_MIGRATION}" ]] || [[ -f "${V2_MIGRATION}" ]]; then
-  log "Starte v2-Migration (stellt User-Service, TUI-Service, ttyd, Autostart sicher)"
+  log "Starte v2-Migration (TUI-Service, ttyd, Autostart)"
   if AUTODARTS_USER="${AD_USER}" LOG_FILE="${LOG}" bash "${V2_MIGRATION}" >>"${LOG}" 2>&1; then
     log "OK: v2-Migration abgeschlossen"
   else
     log "WARN: v2-Migration meldete Fehler (exit=$?) → bitte Log prüfen"
   fi
 else
-  log "WARN: ${V2_MIGRATION} nicht vorhanden → User-/TUI-Service nicht automatisch angelegt"
+  log "WARN: ${V2_MIGRATION} nicht vorhanden → TUI-Service nicht automatisch angelegt"
 fi
+
+# ─── 5) User-Service sicherstellen (Migration überspringt dies für neue Versionen) ──
+USER_SERVICE_DIR="${AD_HOME}/.config/systemd/user"
+USER_SERVICE="${USER_SERVICE_DIR}/autodarts.service"
+AD_BINARY="${AD_HOME}/.local/share/autodarts/autodarts"
+
+if [[ ! -f "${USER_SERVICE}" ]]; then
+  log "User-Service fehlt nach Reinstall → lege autodarts.service an"
+  sudo -u "${AD_USER}" mkdir -p "${USER_SERVICE_DIR}"
+  sudo -u "${AD_USER}" bash -c "cat > '${USER_SERVICE}'" <<EOF
+[Unit]
+Description=Autodarts board
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=60
+StartLimitBurst=5
+
+[Service]
+Type=notify
+NotifyAccess=main
+ExecStart=${AD_BINARY} run
+Restart=always
+RestartSec=5
+TimeoutStopSec=15
+WatchdogSec=30
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=default.target
+EOF
+  log "OK: autodarts.service angelegt"
+fi
+
+loginctl enable-linger "${AD_USER}" 2>/dev/null || true
+run_as_user systemctl --user daemon-reload 2>/dev/null || true
+run_as_user systemctl --user enable autodarts.service 2>/dev/null || true
+run_as_user systemctl --user start  autodarts.service 2>/dev/null \
+  || log "WARN: Service-Start fehlgeschlagen (bitte manuell prüfen)"
 
 log "===== Autodarts Neuinstallation OK (Modus: ${MODE}) ====="
 exit 0
